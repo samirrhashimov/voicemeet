@@ -165,17 +165,21 @@ function parseDuration(text) {
   return null;
 }
 
-function parseParticipant(text) {
+function parseParticipant(rawText) {
+  // Platform adları ("google" -> "goog"+"le") ad kimi tutulmasın.
+  const text = rawText
+    .replace(/google\s*meet/g, " ")
+    .replace(/google/g, " ")
+    .replace(/microsoft teams/g, " ")
+    .replace(/\b(zoom|teams|meet)\b/g, " ");
+
   const explicit =
     text.match(/(?:^|\s)([a-zəğıöüşç]+?)\s+(?:ilə|ile)\s+görüş/) ||
     text.match(/(?:^|\s)([a-zəğıöüşç]+?)(?:lə|la|le)\s+görüş/);
 
   if (explicit) return capitalize(explicit[1]);
 
-  const withoutPlatforms = text
-    .replace(/google meet/g, " ")
-    .replace(/microsoft teams/g, " ")
-    .replace(/\b(zoom|teams|meet)\b/g, " ");
+  const withoutPlatforms = text;
 
   // -lə/-la şəkilçili isim cümlənin istənilən yerində ola bilər
   // (məs: "Aysellə 45 dəqiqəlik ... görüş").

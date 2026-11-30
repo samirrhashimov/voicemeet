@@ -1,4 +1,5 @@
 import { createApp } from "./src/app.js";
+import { validateMeetingDetails } from "./src/services/meetingValidator.js";
 import {
   buildCalendarEventBody,
   buildDemoEvent,
@@ -155,6 +156,42 @@ check(
   getInvalidDetailsError({ date: "2026-12-03", time: "10:30", duration: 30 }),
   null
 );
+
+
+// 9. Validator
+const good = { title: "G", participant: "Aysel", date: "2026-12-03", time: "10:30", duration: 45, email: "a@b.co", platform: "Zoom" };
+check("val.ok", validateMeetingDetails(good, { requireAll: true, rejectPast: true, now: NOW }), []);
+check("val.bad-date", validateMeetingDetails({ ...good, date: "2026-02-31" }).length, 1);
+check("val.bad-time", validateMeetingDetails({ ...good, time: "25:00" }).length, 1);
+check("val.bad-duration", validateMeetingDetails({ ...good, duration: 0 }).length, 1);
+check("val.bad-email", validateMeetingDetails({ ...good, email: "nope" }).length, 1);
+check("val.bad-platform", validateMeetingDetails({ ...good, platform: "Skype" }).length, 1);
+check("val.past", validateMeetingDetails({ ...good, date: "2026-11-01" }, { rejectPast: true, now: NOW }), ["Görüş vaxtı keçmişdə ola bilməz."]);
+check("val.require-all", validateMeetingDetails({}, { requireAll: true }).length, 3);
+
+// 10. HTTP: validasiya və auth (Firestore tələb olunmur)
+const server = createApp().listen(0);
+const base = `http://localhost:${server.address().port}`;
+const call = async (method, path, body, headers = {}) => {
+  const res = await fetch(base + path, {
+    method,
+    headers: { "Content-Type": "application/json", ...headers },
+    body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
+  });
+  const text = await res.text();
+  return { status: res.status, json: text ? JSON.parse(text) : null };
+};
+
+check("http.create-past", (await call("POST", "/api/meetings", { details: { ...good, date: "2020-01-01" }, demo: true })).status, 400);
+check("http.create-bad-email", (await call("POST", "/api/meetings", { details: { ...good, date: "2099-01-01", email: "x" }, demo: true })).json.errors, ["E-poçt ünvanı yanlışdır."]);
+check("http.create-demo-ok", (await call("POST", "/api/meetings", { details: { ...good, date: "2099-01-01" }, demo: true })).status, 201);
+check("http.bad-json", (await call("POST", "/api/meetings", "{oops")).status, 400);
+check("http.get-id-noauth", (await call("GET", "/api/meetings/abc")).status, 401);
+check("http.put-noauth", (await call("PUT", "/api/meetings/abc", { time: "11:00" })).status, 401);
+check("http.delete-noauth", (await call("DELETE", "/api/meetings/abc")).status, 401);
+check("http.unknown-route", (await call("GET", "/nope")).status, 404);
+
+server.close();
 
 if (failures > 0) {
   console.log(`${failures} test FAILED`);
