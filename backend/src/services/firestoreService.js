@@ -115,3 +115,56 @@ export async function getMeetingsByUser(userId) {
 
   return meetings;
 }
+
+function serializeMeeting(doc) {
+  const data = doc.data();
+  return {
+    id: doc.id,
+    ...data,
+    createdAt: data.createdAt?.toMillis?.() ?? null,
+  };
+}
+
+function assertDb() {
+  if (!db) {
+    throw new Error("Firestore aktiv deyil: Firebase Admin konfiqurasiyası yoxdur.");
+  }
+}
+
+export async function getMeetingById(id) {
+  assertDb();
+  const doc = await db.collection("meetings").doc(id).get();
+  return doc.exists ? serializeMeeting(doc) : null;
+}
+
+export async function updateMeeting(id, patch, operation) {
+  assertDb();
+  const now = new Date().toISOString();
+  const ref = db.collection("meetings").doc(id);
+
+  await ref.update({
+    ...patch,
+    updatedAt: now,
+    operations: admin.firestore.FieldValue.arrayUnion({
+      ...operation,
+      at: now,
+    }),
+  });
+
+  return serializeMeeting(await ref.get());
+}
+
+export async function deleteMeeting(id) {
+  assertDb();
+  await db.collection("meetings").doc(id).delete();
+}
+
+// Marşrutlar yalnız bu interfeysdən asılıdır; testlərdə yaddaşdakı store ilə əvəz olunur.
+export const firestoreStore = {
+  isReady: isFirestoreReady,
+  save: saveMeeting,
+  listByUser: getMeetingsByUser,
+  getById: getMeetingById,
+  update: updateMeeting,
+  remove: deleteMeeting,
+};

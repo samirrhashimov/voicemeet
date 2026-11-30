@@ -117,6 +117,55 @@ export async function createCalendarEvent(accessToken, meetingDetails) {
   return data;
 }
 
+const EVENT_URL = (id, query = "") =>
+  `https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(id)}${query}`;
+
+// Mövcud event-i yeniləyir (Meet linki yenidən yaradılmır).
+export async function updateCalendarEvent(accessToken, eventId, details) {
+  await assertCalendarScope(accessToken);
+
+  const body = buildCalendarEventBody(details);
+  delete body.conferenceData;
+
+  const response = await fetch(EVENT_URL(eventId, "?sendUpdates=all"), {
+    method: "PATCH",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(
+      data.error?.message || "Google Calendar-da görüşü yeniləmək mümkün olmadı."
+    );
+  }
+
+  return data;
+}
+
+// Event artıq silinibsə (404/410) uğurlu sayılır.
+export async function deleteCalendarEvent(accessToken, eventId) {
+  await assertCalendarScope(accessToken);
+
+  const response = await fetch(EVENT_URL(eventId, "?sendUpdates=all"), {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+
+  if (response.ok || response.status === 404 || response.status === 410) {
+    return;
+  }
+
+  const data = await response.json().catch(() => ({}));
+  throw new Error(
+    data.error?.message || "Google Calendar-dan görüşü silmək mümkün olmadı."
+  );
+}
+
 // Aydın etiketlənmiş demo simulyasiya: heç bir real sorğu getmir.
 export function buildDemoEvent(details) {
   const { startDate, endDate } = buildEventTimeRange(

@@ -16,6 +16,21 @@ tags:
   - name: Parser
   - name: Meetings
 components:
+  parameters:
+    MeetingId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string }
+      description: Görüşün ID-si (`GET /api/meetings` cavabından)
+    CalendarToken:
+      name: X-Calendar-Token
+      in: header
+      required: false
+      schema: { type: string }
+      description: |
+        Google OAuth access token. Verilərsə və görüş demo deyilsə, dəyişiklik Google Calendar-da da edilir.
+        Verilməzsə yalnız bazada dəyişir və cavabda `warning` qaytarılır.
   securitySchemes:
     bearerAuth:
       type: http
@@ -27,6 +42,45 @@ components:
       type: object
       properties:
         error: { type: string, example: Əvvəlcə görüş məlumatını daxil et. }
+    ValidationError:
+      type: object
+      properties:
+        error: { type: string, example: Göndərilən məlumatlar düzgün deyil. }
+        fields:
+          type: object
+          additionalProperties: { type: string }
+          example: { duration: Müddət 5 ilə 480 dəqiqə arasında tam ədəd olmalıdır. }
+    Meeting:
+      type: object
+      properties:
+        id: { type: string, example: AbC123xyz }
+        userId: { type: string }
+        title: { type: string, example: Aysel ilə görüş }
+        date: { type: string, example: "2026-12-03" }
+        time: { type: string, example: "10:30" }
+        duration: { type: integer, example: 45 }
+        participant: { type: string, nullable: true }
+        email: { type: string, nullable: true }
+        platform: { type: string, nullable: true }
+        location: { type: string, nullable: true }
+        status: { type: string, enum: [created, demo] }
+        calendarEventId: { type: string }
+        calendarLink: { type: string, nullable: true }
+        meetLink: { type: string, nullable: true }
+        createdAt: { type: integer, nullable: true, description: Unix ms }
+        updatedAt: { type: string, nullable: true }
+    MeetingPatch:
+      type: object
+      description: Yalnız göndərilən sahələr yenilənir. Digər sahələr (userId, status və s.) nəzərə alınmır.
+      properties:
+        title: { type: string, maxLength: 120 }
+        date: { type: string, example: "2026-12-04", description: "YYYY-MM-DD, gələcəkdə" }
+        time: { type: string, example: "15:30", description: "HH:MM" }
+        duration: { type: integer, minimum: 5, maximum: 480 }
+        participant: { type: string, nullable: true, maxLength: 80 }
+        email: { type: string, nullable: true }
+        platform: { type: string, nullable: true, enum: [Google Meet, Zoom, Microsoft Teams] }
+        location: { type: string, nullable: true, maxLength: 200 }
     MeetingDetails:
       type: object
       properties:
@@ -211,6 +265,112 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "503":
           description: Firestore konfiqurasiya olunmayıb
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/meetings/{id}:
+    parameters:
+      - $ref: "#/components/parameters/MeetingId"
+    get:
+      tags: [Meetings]
+      summary: Tək görüşü oxu
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Görüş
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meeting: { $ref: "#/components/schemas/Meeting" }
+        "401":
+          description: Firebase ID token yoxdur və ya yanlışdır
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: Görüş tapılmadı (və ya başqa istifadəçiyə aiddir)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    patch:
+      tags: [Meetings]
+      summary: Görüşü yenilə
+      description: Yalnız göndərilən sahələr dəyişir. Tarix/saat keçmişdə ola bilməz.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CalendarToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MeetingPatch" }
+            example: { time: "15:30", duration: 60 }
+      responses:
+        "200":
+          description: Yenilənmiş görüş
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meeting: { $ref: "#/components/schemas/Meeting" }
+                  calendarSynced: { type: boolean }
+                  warning: { type: string, nullable: true }
+        "400":
+          description: Validasiya xətası
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "401":
+          description: Firebase ID token yoxdur və ya yanlışdır
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: Görüş tapılmadı (və ya başqa istifadəçiyə aiddir)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          description: Google Calendar yenilənmədi
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    delete:
+      tags: [Meetings]
+      summary: Görüşü sil
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CalendarToken"
+      responses:
+        "200":
+          description: Silindi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deleted: { type: boolean, example: true }
+                  id: { type: string }
+                  calendarSynced: { type: boolean }
+                  warning: { type: string, nullable: true }
+        "401":
+          description: Firebase ID token yoxdur və ya yanlışdır
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: Görüş tapılmadı (və ya başqa istifadəçiyə aiddir)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          description: Google Calendar-dan silinmədi
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }

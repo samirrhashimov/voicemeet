@@ -1,5 +1,3 @@
-import { verifyIdToken } from "../services/firestoreService.js";
-
 export function getBearerToken(req) {
   const header = req.headers.authorization || "";
   const [scheme, token] = header.split(" ");
@@ -15,7 +13,7 @@ export async function optionalAuth(req, _res, next) {
     const token = getBearerToken(req);
 
     if (token) {
-      req.firebaseUser = await verifyIdToken(token);
+      req.firebaseUser = await req.app.locals.verifyToken(token);
     }
   } catch {
     req.firebaseUser = null;
@@ -32,7 +30,7 @@ export async function requireAuth(req, res, next) {
   }
 
   try {
-    req.firebaseUser = await verifyIdToken(token);
+    req.firebaseUser = await req.app.locals.verifyToken(token);
     next();
   } catch (err) {
     return res
