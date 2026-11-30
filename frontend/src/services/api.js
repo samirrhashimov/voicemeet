@@ -3,8 +3,11 @@
 
 const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:3001";
 
-async function request(path, { method = "GET", body, idToken } = {}) {
-  const headers = { "Content-Type": "application/json" };
+async function request(
+  path,
+  { method = "GET", body, idToken, extraHeaders = {} } = {}
+) {
+  const headers = { "Content-Type": "application/json", ...extraHeaders };
 
   if (idToken) {
     headers.Authorization = `Bearer ${idToken}`;
@@ -55,3 +58,21 @@ export const createMeetingRemote = (
 
 export const getMeetingsRemote = (idToken) =>
   request("/api/meetings", { idToken });
+
+const calendarHeaders = (calendarToken) =>
+  calendarToken ? { "X-Calendar-Token": calendarToken } : {};
+
+export const updateMeetingById = (id, fields, idToken, calendarToken) =>
+  request(`/api/meetings/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: fields,
+    idToken,
+    extraHeaders: calendarHeaders(calendarToken),
+  });
+
+export const deleteMeetingById = (id, idToken, calendarToken) =>
+  request(`/api/meetings/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    idToken,
+    extraHeaders: calendarHeaders(calendarToken),
+  });
