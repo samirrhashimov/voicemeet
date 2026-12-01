@@ -2,9 +2,13 @@
 import {
   collection,
   addDoc,
+  deleteDoc,
+  doc,
+  getDoc,
   serverTimestamp,
   getDocs,
   query,
+  updateDoc,
   where,
 } from "firebase/firestore";
 
@@ -111,6 +115,110 @@ export const getMeetings = async () => {
 
   } catch (error) {
     console.error("Meeting fetch error:", error);
+    throw error;
+  }
+};
+
+
+// Tək görüşü Firestore-dan oxumaq (yalnız öz görüşü)
+export const getMeetingById = async (id) => {
+  try {
+    const user = auth.currentUser;
+
+    if (!user) {
+      throw new Error("Google hesabına daxil olmamısan.");
+    }
+
+    const snapshot = await getDoc(doc(db, "meetings", id));
+
+    if (!snapshot.exists() || snapshot.data().userId !== user.uid) {
+      throw new Error("Görüş tapılmadı.");
+    }
+
+    return { id: snapshot.id, ...snapshot.data() };
+
+  } catch (error) {
+    console.error("Meeting fetch by id error:", error);
+    throw error;
+  }
+};
+
+
+// Görüşü Firestore-da yeniləmək (yalnız göndərilən sahələr dəyişir)
+export const updateMeeting = async (id, changes) => {
+  try {
+    const user = auth.currentUser;
+
+    if (!user) {
+      throw new Error("Google hesabına daxil olmamısan.");
+    }
+
+    const allowed = ["title", "date", "time", "duration", "participant", "email", "platform", "location"];
+    const patch = {};
+
+    for (const key of allowed) {
+      if (key in (changes || {})) {
+        patch[key] = changes[key];
+      }
+    }
+
+    if (Object.keys(patch).length === 0) {
+      throw new Error("Yeniləmək üçün heç bir sahə göndərilməyib.");
+    }
+
+    // Onlayn platforma ilə fiziki ünvan bir-birini istisna edir (backend-lə eyni qayda).
+    if (patch.platform && patch.location) {
+      throw new Error("Platforma və fiziki ünvan eyni vaxtda göndərilə bilməz.");
+    }
+    if (patch.platform) patch.location = null;
+    else if (patch.location) patch.platform = null;
+
+    if ("duration" in patch) {
+      patch.duration = patch.duration === "" || patch.duration == null
+        ? null
+        : Number(patch.duration);
+    }
+
+    const ref = doc(db, "meetings", id);
+    const snapshot = await getDoc(ref);
+
+    if (!snapshot.exists() || snapshot.data().userId !== user.uid) {
+      throw new Error("Görüş tapılmadı.");
+    }
+
+    await updateDoc(ref, { ...patch, updatedAt: serverTimestamp() });
+
+    const updated = await getDoc(ref);
+
+    return { id: updated.id, ...updated.data() };
+
+  } catch (error) {
+    console.error("Meeting update error:", error);
+    throw error;
+  }
+};
+
+
+// Görüşü Firestore-dan silmək (yalnız öz görüşü)
+export const deleteMeeting = async (id) => {
+  try {
+    const user = auth.currentUser;
+
+    if (!user) {
+      throw new Error("Google hesabına daxil olmamısan.");
+    }
+
+    const ref = doc(db, "meetings", id);
+    const snapshot = await getDoc(ref);
+
+    if (!snapshot.exists() || snapshot.data().userId !== user.uid) {
+      throw new Error("Görüş tapılmadı.");
+    }
+
+    await deleteDoc(ref);
+
+  } catch (error) {
+    console.error("Meeting delete error:", error);
     throw error;
   }
 };

@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { FiMic, FiSend } from "react-icons/fi";
+import { Link } from "../router";
 
 import {
   parseMeetingRequest,
@@ -52,6 +53,7 @@ function Chat({ accessToken }) {
 
   const recognitionRef = useRef(null);
   const bottomRef = useRef(null);
+  const inputRef = useRef(null);
 
   const pushMessage = (message) =>
     setMessages((prev) => [...prev, { id: nextId(), ...message }]);
@@ -110,6 +112,21 @@ function Chat({ accessToken }) {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isWorking]);
+
+  // Yazı sahəsi mətnə görə böyüyür (maks. 120px, sonra scroll)
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
+  }, [input]);
+
+  const isEmpty = messages.length === 0;
+
+  // İlk mesajdan sonra aşağı düşən chatbox-a fokusu qaytar
+  useEffect(() => {
+    if (!isEmpty) inputRef.current?.focus();
+  }, [isEmpty]);
 
   // Mikrofonu idarə etmək
   const toggleListening = () => {
@@ -491,29 +508,70 @@ function Chat({ accessToken }) {
 
   const answering = Boolean(meetingDetails && missingQuestions.length > 0);
 
+  const renderComposer = () => (
+    <div className="composer">
+      <button
+        className={`mic-btn ${isListening ? "listening" : ""}`}
+        onClick={toggleListening}
+        disabled={isWorking}
+        title="Səslə yaz"
+      >
+        <FiMic />
+      </button>
+      <textarea
+        ref={inputRef}
+        rows={1}
+        value={input}
+        onChange={(e) => setInput(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            handleSend();
+          }
+        }}
+        placeholder={answering ? "Cavabınızı yazın..." : "Mesajınızı yazın..."}
+        disabled={isWorking}
+      />
+      <button
+        className="send-btn"
+        onClick={() => handleSend()}
+        disabled={isWorking || !input.trim()}
+        title="Göndər"
+      >
+        <FiSend />
+      </button>
+    </div>
+  );
+
+  // Hələ mesaj yoxdursa: qarşılama + ekranın ortasında chatbox
+  if (isEmpty) {
+    return (
+      <div className="chat-container">
+        <div className="chat-empty">
+          <div className="hero-top">
+            <h1>Görüşlər indi çox asan.</h1>
+            <p>Yaratmaq istədiyiniz görüşü deyin, qalanını mən həll edim.</p>
+          </div>
+          <div className="composer-wrap">{renderComposer()}</div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="chat-container">
       <div className="messages">
-        {messages.length === 0 ? (
-          <div className="chat-empty">
-            <h1>Görüşlər indi çox asan.</h1>
-            <p>
-              Yaratmaq istədiyiniz görüşü deyin, qalanını mən həll edim.
-            </p>
-          </div>
-        ) : (
-          messages.map((message) => (
-            <ChatMessage
-              key={message.id}
-              message={message}
-              accessToken={accessToken}
-              isWorking={isWorking}
-              onFieldChange={handleFieldChange}
-              onConfirm={confirmMeeting}
-              onCancel={cancelMeeting}
-            />
-          ))
-        )}
+        {messages.map((message) => (
+          <ChatMessage
+            key={message.id}
+            message={message}
+            accessToken={accessToken}
+            isWorking={isWorking}
+            onFieldChange={handleFieldChange}
+            onConfirm={confirmMeeting}
+            onCancel={cancelMeeting}
+          />
+        ))}
 
         {isWorking && (
           <div className="msg assistant typing">
@@ -526,37 +584,7 @@ function Chat({ accessToken }) {
         <div ref={bottomRef}></div>
       </div>
 
-      <div className="composer-wrap">
-        <div className="composer">
-          <button
-            className={`mic-btn ${isListening ? "listening" : ""}`}
-            onClick={toggleListening}
-            disabled={isWorking}
-            title="Səslə yaz"
-          >
-            <FiMic />
-          </button>
-          <input
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") handleSend();
-            }}
-            placeholder={
-              answering ? "Cavabınızı yazın..." : "Mesajınızı yazın..."
-            }
-            disabled={isWorking}
-          />
-          <button
-            className="send-btn"
-            onClick={() => handleSend()}
-            disabled={isWorking || !input.trim()}
-            title="Göndər"
-          >
-            <FiSend />
-          </button>
-        </div>
-      </div>
+      <div className="composer-wrap composer-drop">{renderComposer()}</div>
     </div>
   );
 }
@@ -816,52 +844,70 @@ function ResultCard({ event, meta, details }) {
           <strong>{event.summary}</strong>
         </p>
 
-        {details && (
-          <>
-            <p>
-              Tarix/saat: {details.date}, {details.time} ({details.duration}{" "}
-              dəq, Asia/Baku)
-            </p>
-            <p>
-              İştirakçı: {details.participant} ({details.email})
-            </p>
-            <p>Məkan: {details.location || details.platform}</p>
-          </>
-        )}
+        <dl className="detail-grid">
+          {details && (
+            <>
+              <dt>Tarix</dt>
+              <dd>
+                {details.date}, {details.time} ({details.duration} dəq,
+                Asia/Baku)
+              </dd>
+              <dt>İştirakçı</dt>
+              <dd>
+                {details.participant} ({details.email})
+              </dd>
+              <dt>Məkan</dt>
+              <dd>{details.location || details.platform}</dd>
+            </>
+          )}
+          <dt>Tədbir ID</dt>
+          <dd>
+            <span className="mono">{event.id}</span>
+          </dd>
+          {event.hangoutLink && (
+            <>
+              <dt>Qoşul</dt>
+              <dd>
+                <a
+                  href={event.hangoutLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Görüşə qoşul
+                </a>
+              </dd>
+            </>
+          )}
+          {details?.location && !event.hangoutLink && (
+            <>
+              <dt>Qoşul</dt>
+              <dd>Fiziki görüş — onlayn link yoxdur.</dd>
+            </>
+          )}
+          {event.htmlLink && (
+            <>
+              <dt>Təqvim</dt>
+              <dd>
+                <a
+                  href={event.htmlLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Google Calendar-da aç
+                </a>
+              </dd>
+            </>
+          )}
+          {meta?.demo && !event.htmlLink && (
+            <>
+              <dt>Təqvim</dt>
+              <dd>Demo rejimdə yoxdur.</dd>
+            </>
+          )}
+        </dl>
 
-        <p>
-          Tədbir ID-si: <span className="mono">{event.id}</span>
-        </p>
-
-        {event.hangoutLink ? (
-          <p>
-            Google Meet:{" "}
-            <a
-              href={event.hangoutLink}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Görüşə qoşul
-            </a>
-          </p>
-        ) : details?.location ? (
-          <p>Fiziki görüş — onlayn link yoxdur.</p>
-        ) : (
+        {!event.hangoutLink && !details?.location && (
           <p>Google Meet linki hələ yaradılır və ya mövcud deyil.</p>
-        )}
-
-        {event.htmlLink ? (
-          <p>
-            <a
-              href={event.htmlLink}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Google Calendar-da aç
-            </a>
-          </p>
-        ) : (
-          meta?.demo && <p>Təqvim linki: demo rejimdə yoxdur.</p>
         )}
 
         {meta?.stored && (
@@ -931,6 +977,10 @@ function MeetingsCard({ meetings }) {
             <MeetingRow key={meeting.id} meeting={meeting} />
           ))}
         </div>
+
+        <p>
+          <Link to="/meetings">Hamısını gör, düzəliş et və ya sil →</Link>
+        </p>
       </div>
     </div>
   );

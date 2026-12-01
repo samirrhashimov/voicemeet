@@ -77,8 +77,8 @@
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: #e5f9f1;
-  color: #1d9e6e;
+  background: var(--success-bg);
+  color: var(--success-text);
   font-size: 13px;
 }
 
@@ -129,7 +129,7 @@
 }
 
 .auth-card input:focus {
-  border-color: var(--btn-dark-bg);
+  border-color: var(--accent);
 }
 
 .auth-error {
@@ -145,16 +145,6 @@
 .auth-submit {
   width: 100%;
   margin-top: 4px;
-}
-
-/* Auth səhifələrində accent yoxdur, əsas düymələr qaradır */
-.auth-page .btn-primary {
-  background: var(--btn-dark-bg);
-  color: var(--btn-dark-text);
-}
-
-.auth-page .btn-primary:hover {
-  background: var(--btn-dark-bg-hover);
 }
 
 .auth-divider {
@@ -194,7 +184,7 @@
 }
 
 .auth-switch a {
-  color: var(--text);
+  color: var(--link);
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 3px;

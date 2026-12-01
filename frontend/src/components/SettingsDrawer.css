@@ -85,7 +85,7 @@
 }
 
 .drawer-dot.on {
-  background: #1d9e6e;
+  background: var(--accent);
 }
 
 .drawer-dot.off {
@@ -119,16 +119,6 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-}
-
-/* Paneldə accent yoxdur, əsas düymə qaradır */
-.drawer .btn-primary {
-  background: var(--btn-dark-bg);
-  color: var(--btn-dark-text);
-}
-
-.drawer .btn-primary:hover {
-  background: var(--btn-dark-bg-hover);
 }
 
 .drawer-btn svg {

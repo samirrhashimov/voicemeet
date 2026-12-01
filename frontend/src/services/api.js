@@ -55,3 +55,19 @@ export const createMeetingRemote = (
 
 export const getMeetingsRemote = (idToken) =>
   request("/api/meetings", { idToken });
+
+export const getMeetingByIdRemote = (id, idToken) =>
+  request(`/api/meetings/${encodeURIComponent(id)}`, { idToken });
+
+export const updateMeetingByIdRemote = (id, changes, idToken) =>
+  request(`/api/meetings/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    body: changes,
+    idToken,
+  });
+
+export const deleteMeetingRemote = (id, idToken) =>
+  request(`/api/meetings/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    idToken,
+  });

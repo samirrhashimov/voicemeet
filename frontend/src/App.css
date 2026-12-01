@@ -1,41 +1,46 @@
 
 :root {
   color-scheme: light;
-  --bg: #f6f7fb;
-  --text: #20243a;
-  --text-soft: #45445b;
-  --muted: #60647a;
-  --faint: #8a89a3;
-  --label: #68627f;
+  --bg: #fafafa;
+  --text: #171717;
+  --text-soft: #404040;
+  --muted: #6b6b6b;
+  --faint: #a3a3a3;
+  --label: #525252;
   --card-bg: #ffffff;
-  --border: #ededf4;
-  --input-border: #d9d4f5;
+  --border: #e5e5e5;
+  --input-border: #d4d4d4;
   --input-bg: #ffffff;
-  --input-disabled-bg: #f4f3fa;
-  --input-disabled-text: #8a89a3;
+  --input-disabled-bg: #f5f5f5;
+  --input-disabled-text: #a3a3a3;
   --header-bg: rgba(255, 255, 255, 0.9);
-  --accent: #7967ed;
-  --accent-hover: #6250d0;
-  --link: #7865e9;
-  --btn-dark-bg: #17182c;
-  --btn-dark-bg-hover: #30304d;
+  --accent: #15803d;
+  --accent-hover: #166534;
+  --on-accent: #ffffff;
+  --link: #15803d;
+  --btn-dark-bg: #171717;
+  --btn-dark-bg-hover: #2e2e2e;
   --btn-dark-text: #ffffff;
   --ghost-bg: #ffffff;
-  --ghost-hover: #f4f3fa;
+  --ghost-hover: #f5f5f5;
   --error-bg: #fdecec;
   --error-border: #f5c2c2;
   --error-text: #b42318;
-  --mono-bg: #f1f0f8;
+  --mono-bg: #f5f5f5;
   --switch-active-bg: #ffffff;
-  --shadow-soft: rgba(32, 36, 58, 0.05);
-  --shadow-strong: rgba(32, 36, 58, 0.08);
-  --typing-dot: #a5a6bc;
+  --bubble-bg: #171717;
+  --bubble-text: #ffffff;
+  --success-bg: #e9f7ee;
+  --success-text: #15803d;
+  --shadow-soft: rgba(23, 23, 23, 0.05);
+  --shadow-strong: rgba(23, 23, 23, 0.08);
+  --typing-dot: #a3a3a3;
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
   --bg: #000000;
-  --text: #ededed;
+  --text: #f5f5f5;
   --text-soft: #d4d4d4;
   --muted: #a3a3a3;
   --faint: #737373;
@@ -47,10 +52,11 @@
   --input-disabled-bg: #141414;
   --input-disabled-text: #6b6b6b;
   --header-bg: rgba(0, 0, 0, 0.85);
-  --accent: #8472f2;
-  --accent-hover: #9385ff;
-  --link: #a89bff;
-  --btn-dark-bg: #ededed;
+  --accent: #4ade80;
+  --accent-hover: #86efac;
+  --on-accent: #052e16;
+  --link: #4ade80;
+  --btn-dark-bg: #f5f5f5;
   --btn-dark-bg-hover: #d4d4d4;
   --btn-dark-text: #000000;
   --ghost-bg: #1a1a1a;
@@ -60,6 +66,10 @@
   --error-text: #ffa09e;
   --mono-bg: #1f1f1f;
   --switch-active-bg: #2e2e2e;
+  --bubble-bg: #f5f5f5;
+  --bubble-text: #111111;
+  --success-bg: #0d2b18;
+  --success-text: #4ade80;
   --shadow-soft: rgba(0, 0, 0, 0.3);
   --shadow-strong: rgba(0, 0, 0, 0.45);
   --typing-dot: #737373;
@@ -221,8 +231,8 @@
 .msg.user {
   align-self: flex-end;
   max-width: 78%;
-  background: var(--accent);
-  color: white;
+  background: var(--bubble-bg);
+  color: var(--bubble-text);
   padding: 10px 16px;
   border-radius: 18px 18px 4px 18px;
 }
@@ -366,7 +376,7 @@
 
 .btn-primary {
   background: var(--accent);
-  color: white;
+  color: var(--on-accent);
 }
 
 .btn-primary:hover {
@@ -374,12 +384,12 @@
 }
 
 .btn-demo {
-  background: #b7791f;
-  color: white;
+  background: var(--btn-dark-bg);
+  color: var(--btn-dark-text);
 }
 
 .btn-demo:hover {
-  background: #96610f;
+  background: var(--btn-dark-bg-hover);
 }
 
 .btn-ghost {
@@ -392,11 +402,21 @@
   background: var(--ghost-hover);
 }
 
+.btn-danger {
+  background: var(--error-bg);
+  color: var(--error-text);
+  border: 1px solid var(--error-border);
+}
+
+.btn-danger:hover {
+  filter: brightness(0.97);
+}
+
 .demo-badge {
   display: inline-block;
-  background: #fff3d6;
-  border: 1px solid #e3b341;
-  color: #8a5a00;
+  background: var(--mono-bg);
+  border: 1px solid var(--border);
+  color: var(--muted);
   font-weight: 700;
   font-size: 12px;
   letter-spacing: 1px;
@@ -449,13 +469,13 @@
 }
 
 .status-pill.created {
-  background: #e5f9f1;
-  color: #1d9e6e;
+  background: var(--success-bg);
+  color: var(--success-text);
 }
 
 .status-pill.demo {
-  background: #fff3d6;
-  color: #8a5a00;
+  background: var(--mono-bg);
+  color: var(--muted);
 }
 
 /* Yazır indikatoru */
@@ -494,22 +514,77 @@
 /* Boş chat qarşılaması */
 
 .chat-empty {
-  margin: auto;
-  text-align: center;
+  width: 100%;
+  height: 100%;
   padding: 20px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  overflow-y: auto;
+  display: grid;
+  grid-template-rows: 1fr auto 1fr;
+  text-align: center;
+}
+
+.chat-empty::after {
+  content: "";
+}
+
+.hero-top {
+  align-self: end;
 }
 
 .chat-empty h1 {
   font-size: clamp(24px, 4vw, 32px);
-  margin-bottom: 10px;
+  margin-bottom: 6px;
 }
 
 .chat-empty p {
   color: var(--faint);
   font-size: 14px;
+}
+
+.chat-empty .composer-wrap {
+  padding: 32px 0 0;
+}
+
+/* Yeni mesajlar yumşaq görünür */
+.messages > * {
+  animation: msg-in 0.18s ease-out;
+}
+
+@keyframes msg-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Nəticə/detal cədvəli (chat və görüşlər səhifəsi ortaq işlədir) */
+.detail-grid {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 10px 12px;
+  margin-top: 12px;
+  font-size: 14px;
+}
+
+.detail-grid dt {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.detail-grid dd {
+  color: var(--text);
+  overflow-wrap: break-word;
+}
+
+@media (max-width: 720px) {
+  .detail-grid {
+    grid-template-columns: 96px 1fr;
+  }
 }
 
 /* Aşağı yazı qutusu */
@@ -521,7 +596,7 @@
 
 .composer {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: 10px;
   background: var(--card-bg);
   border: 1px solid var(--input-border);
@@ -530,15 +605,19 @@
   box-shadow: 0 4px 20px var(--shadow-strong);
 }
 
-.composer input {
+.composer textarea {
   flex: 1;
   min-width: 0;
   border: none;
   outline: none;
+  resize: none;
   font-size: 15px;
+  line-height: 1.45;
   font-family: inherit;
   color: var(--text);
   background: transparent;
+  padding: 10px 2px;
+  max-height: 120px;
 }
 
 .mic-btn,
@@ -556,7 +635,12 @@
 }
 
 .mic-btn {
-  background: var(--btn-dark-bg);
+  background: transparent;
+  color: var(--muted);
+}
+
+.mic-btn:hover:not(:disabled):not(.listening) {
+  color: var(--text);
 }
 
 .mic-btn svg,
@@ -575,14 +659,35 @@
 }
 
 .send-btn {
-  background: var(--btn-dark-bg);
+  background: var(--accent);
+  color: var(--on-accent);
   font-size: 20px;
+}
+
+.send-btn:hover:not(:disabled) {
+  background: var(--accent-hover);
 }
 
 .mic-btn:disabled,
 .send-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* İlk mesajdan sonra chatbox aşağı düşür */
+.composer-drop {
+  animation: composer-drop 0.35s ease-out;
+}
+
+@keyframes composer-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @keyframes pulse {
@@ -616,5 +721,61 @@
 
   .details-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* Qlobal cilalar: başlıq sıxlığı, keçidlər, fokus. */
+
+h1,
+h2,
+h3 {
+  letter-spacing: -0.01em;
+}
+
+.btn {
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    filter 0.15s ease,
+    opacity 0.15s ease;
+}
+
+.icon-btn,
+.meeting-row {
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.composer textarea:focus-visible {
+  outline: none;
+}
+
+.details-grid input:focus-visible,
+.details-grid select:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn,
+  .icon-btn,
+  .meeting-row {
+    transition: none;
+  }
+
+  .messages > * {
+    animation: none;
+  }
+
+  .composer-drop {
+    animation: none;
   }
 }

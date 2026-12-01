@@ -8,18 +8,22 @@ Yeni komponent yazanda rəngi **yalnız CSS dəyişənindən** götür (`var(--.
 - Hər yeni rəng dəyişəni həm `:root`-da, həm `[data-theme="dark"]`-da təyin olunmalıdır.
 
 ## 2. Rənglər (light → dark)
+Baza ağ-qaradır, vurğu yaşıl. Funksional qırmızılar (xəta, səsyazma, silmə) dəyişmir.
 | Token | Light | Dark | İstifadə |
 |---|---|---|---|
-| `--bg` | `#f6f7fb` | `#000000` | Səhifə fonu |
+| `--bg` | `#fafafa` | `#000000` | Səhifə fonu |
 | `--card-bg` | `#ffffff` | `#111111` | Kart, panel |
-| `--text` | `#20243a` | `#ededed` | Əsas mətn |
-| `--text-soft` | `#45445b` | `#d4d4d4` | İkinci dərəcəli mətn |
-| `--muted` / `--faint` | `#60647a` / `#8a89a3` | `#a3a3a3` / `#737373` | Köməkçi mətn, placeholder |
-| `--border` | `#ededf4` | `#262626` | Kart və bölmə sərhədi |
-| `--input-border` / `--input-bg` | `#d9d4f5` / `#ffffff` | `#3d3d3d` / `#1a1a1a` | Input |
-| `--accent` / `--accent-hover` | `#7967ed` / `#6250d0` | `#8472f2` / `#9385ff` | Əsas vurğu, `btn-primary` |
-| `--link` | `#7865e9` | `#a89bff` | Keçidlər |
-| `--btn-dark-bg` | `#17182c` | `#ededed` | Landing CTA düymələri |
+| `--text` | `#171717` | `#f5f5f5` | Əsas mətn |
+| `--text-soft` | `#404040` | `#d4d4d4` | İkinci dərəcəli mətn |
+| `--muted` / `--faint` | `#6b6b6b` / `#a3a3a3` | `#a3a3a3` / `#737373` | Köməkçi mətn, placeholder |
+| `--border` | `#e5e5e5` | `#262626` | Kart və bölmə sərhədi |
+| `--input-border` / `--input-bg` | `#d4d4d4` / `#ffffff` | `#3d3d3d` / `#1a1a1a` | Input |
+| `--accent` / `--accent-hover` | `#15803d` / `#166534` | `#4ade80` / `#86efac` | Yaşıl vurğu, `btn-primary` |
+| `--on-accent` | `#ffffff` | `#052e16` | Vurğu üzərində mətn |
+| `--link` | `#15803d` | `#4ade80` | Keçidlər |
+| `--btn-dark-bg` | `#171717` | `#f5f5f5` | Tünd düymələr (mikrofon, demo, final panel) |
+| `--bubble-bg` / `--bubble-text` | `#171717` / `#ffffff` | `#f5f5f5` / `#111111` | İstifadəçi mesaj balonu |
+| `--success-bg` / `--success-text` | `#e9f7ee` / `#15803d` | `#0d2b18` / `#4ade80` | `YARADILDI` nişanı, aktiv nav |
 | `--error-bg/-border/-text` | `#fdecec / #f5c2c2 / #b42318` | `#3a2124 / #7a3434 / #ffa09e` | Xəta mesajı |
 
 ## 3. Tipoqrafiya
@@ -37,7 +41,7 @@ Yeni komponent yazanda rəngi **yalnız CSS dəyişənindən** götür (`var(--.
 | `.btn` | Baza düymə (həmişə digər variantla birlikdə) |
 | `.btn-primary` | Əsas əməliyyat (accent rəngi) |
 | `.btn-ghost` | İkinci dərəcəli əməliyyat (kənarlıq, fon `--ghost-bg`) |
-| `.btn-demo` | Demo/simulyasiya əməliyyatı (kəhrəba `#b7791f`) — real əməliyyatdan vizual fərqlənir |
+| `.btn-demo` | Demo/simulyasiya əməliyyatı (tünd düymə) — yaşıl real əməliyyatdan fərqlənir |
 | `.card`, `.card-head` | Görüş kartı və başlığı |
 | `SettingsDrawer` | Tema və hesab ayarları (yan panel) |
 | `Landing`, `Login`, `Register` | Səhifə şablonları (`pages/`) |
@@ -53,5 +57,8 @@ Yeni komponent yazanda rəngi **yalnız CSS dəyişənindən** götür (`var(--.
 - [ ] Demo rejimi `.btn-demo` və ya "DEMO" nişanı ilə aydın etiketlənib.
 - [ ] 390px və 1366px-də yoxlanılıb.
 
-## 8. Məlum uyğunsuzluq (növbəti sprint)
-Landing CTA-ları tünd düymə (`--btn-dark-bg`), tətbiqin daxilində isə əsas düymə bənövşəyi `--accent`-dir. Bunu bir standarta gətirmək tövsiyə olunur.
+## 8. Qlobal qaydalar
+- Əsas düymə (`btn-primary`) hər yerdə yaşıl vurğudur — Landing, auth, tətbiq və tənzimləmə paneli eyni dildədir.
+- Demo elementləri neytraldır: `.btn-demo` tünd düymə, `.demo-badge` və `.status-pill.demo` boz.
+- Fokus: `:focus-visible` yaşıl kontur; inputlarda kənarlıq yaşılı olur.
+- Keçidlər (düymə, naviqasiya, ikon) 0.15s-dir və `prefers-reduced-motion`-a hörmət edir.

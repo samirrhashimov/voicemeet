@@ -14,16 +14,6 @@
   padding: 0 22px 40px;
 }
 
-/* Landing-də accent yoxdur, bütün düymələr qaradır */
-.landing .btn-primary {
-  background: var(--btn-dark-bg);
-  color: var(--btn-dark-text);
-}
-
-.landing .btn-primary:hover {
-  background: var(--btn-dark-bg-hover);
-}
-
 /* Naviqasiya */
 
 .landing-nav {
@@ -78,10 +68,10 @@
 }
 
 .landing-hero-copy h1 .hl {
-  background: var(--btn-dark-bg);
-  color: var(--btn-dark-text);
+  background: var(--accent);
+  color: var(--on-accent);
   padding: 0 0.12em;
-  border-radius: 3px;
+  border-radius: 6px;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
@@ -185,8 +175,8 @@
 
 .landing-mock-btn {
   display: inline-block;
-  background: var(--btn-dark-bg);
-  color: var(--btn-dark-text);
+  background: var(--accent);
+  color: var(--on-accent);
   font-size: 12.5px;
   font-weight: 600;
   padding: 8px 18px;
@@ -198,6 +188,7 @@
 .landing-steps {
   padding: 40px 0;
   border-top: 1px solid var(--border);
+  scroll-margin-top: 70px;
 }
 
 .landing-steps h2,
@@ -222,7 +213,7 @@
   font-size: 13px;
   font-weight: 800;
   letter-spacing: 2px;
-  color: var(--text);
+  color: var(--success-text);
   margin-bottom: 8px;
 }
 
