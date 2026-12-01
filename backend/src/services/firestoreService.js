@@ -115,3 +115,58 @@ export async function getMeetingsByUser(userId) {
 
   return meetings;
 }
+
+function toMeeting(doc) {
+  const data = doc.data();
+  return {
+    id: doc.id,
+    ...data,
+    createdAt: data.createdAt?.toMillis?.() ?? null,
+    updatedAt: data.updatedAt?.toMillis?.() ?? null,
+  };
+}
+
+// Başqasının görüşü və ya olmayan görüş üçün null qaytarır (eyni cavab).
+async function getOwnedRef(userId, meetingId) {
+  if (!db) {
+    throw new Error("Firestore aktiv deyil: Firebase Admin konfiqurasiyası yoxdur.");
+  }
+
+  const ref = db.collection("meetings").doc(meetingId);
+  const snap = await ref.get();
+
+  if (!snap.exists || snap.data().userId !== userId) return null;
+
+  return { ref, snap };
+}
+
+export async function getMeetingById(userId, meetingId) {
+  const owned = await getOwnedRef(userId, meetingId);
+  return owned ? toMeeting(owned.snap) : null;
+}
+
+export async function updateMeeting(userId, meetingId, fields) {
+  const owned = await getOwnedRef(userId, meetingId);
+  if (!owned) return null;
+
+  await owned.ref.update({
+    ...fields,
+    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    operations: admin.firestore.FieldValue.arrayUnion({
+      action: "meeting.update",
+      status: "success",
+      fields: Object.keys(fields),
+      at: new Date().toISOString(),
+    }),
+  });
+
+  return toMeeting(await owned.ref.get());
+}
+
+export async function deleteMeeting(userId, meetingId) {
+  const owned = await getOwnedRef(userId, meetingId);
+  if (!owned) return false;
+
+  await owned.ref.delete();
+  return true;
+}

@@ -31,5 +31,18 @@ export function createApp() {
     res.status(404).json({ error: "Tapılmadı." });
   });
 
+  // Yanlış JSON və gözlənilməz xətalar HTML yox, JSON qaytarsın.
+  // eslint-disable-next-line no-unused-vars
+  app.use((err, _req, res, _next) => {
+    if (err?.type === "entity.parse.failed") {
+      return res.status(400).json({ error: "Sorğunun JSON formatı yanlışdır." });
+    }
+    if (err?.type === "entity.too.large") {
+      return res.status(413).json({ error: "Sorğu çox böyükdür." });
+    }
+    console.error(err);
+    return res.status(500).json({ error: "Daxili server xətası." });
+  });
+
   return app;
 }

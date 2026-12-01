@@ -4,34 +4,38 @@ import {
   createCalendarEvent,
 } from "../services/calendarService.js";
 import {
+  deleteMeeting,
+  getMeetingById,
   getMeetingsByUser,
   isFirestoreReady,
   saveMeeting,
+  updateMeeting,
 } from "../services/firestoreService.js";
 import {
-  getMissingDetails,
-  parseMeetingRequest,
-  updateMeetingDetails,
-} from "../services/meetingParser.js";
+  pickEditable,
+  validateMeetingDetails,
+} from "../services/meetingValidator.js";
+import { getMissingDetails } from "../services/meetingParser.js";
+import { parseMeetingSmart, updateMeetingSmart } from "../services/aiParser.js";
 import { optionalAuth, requireAuth } from "../middleware/auth.js";
 
 const router = Router();
 
 // POST /api/meetings/parse — səsli mətni görüş məlumatına çevir
-router.post("/parse", (req, res) => {
+router.post("/parse", async (req, res) => {
   const { text } = req.body || {};
 
   if (!text || !String(text).trim()) {
     return res.status(400).json({ error: "Əvvəlcə görüş məlumatını daxil et." });
   }
 
-  const details = parseMeetingRequest(text);
+  const { details, source } = await parseMeetingSmart(text);
 
-  return res.json({ details, missing: getMissingDetails(details) });
+  return res.json({ details, missing: getMissingDetails(details), source });
 });
 
 // POST /api/meetings/parse/update — əskik məlumatı cavabla tamamla
-router.post("/parse/update", (req, res) => {
+router.post("/parse/update", async (req, res) => {
   const { details, answer } = req.body || {};
 
   if (!details || !answer || !String(answer).trim()) {
@@ -40,9 +44,13 @@ router.post("/parse/update", (req, res) => {
       .json({ error: "Əlavə məlumatı emal etmək mümkün olmadı." });
   }
 
-  const updated = updateMeetingDetails(details, answer);
+  const { details: updated, source } = await updateMeetingSmart(details, answer);
 
-  return res.json({ details: updated, missing: getMissingDetails(updated) });
+  return res.json({
+    details: updated,
+    missing: getMissingDetails(updated),
+    source,
+  });
 });
 
 // POST /api/meetings — Calendar-da görüş yarat, Firestore-da saxla.
@@ -60,6 +68,17 @@ router.post("/", optionalAuth, async (req, res) => {
     return res
       .status(400)
       .json({ error: "Görüşün bütün məlumatlarını tamamla.", missing });
+  }
+
+  const errors = validateMeetingDetails(details, {
+    requireAll: true,
+    rejectPast: true,
+  });
+
+  if (errors.length > 0) {
+    return res
+      .status(400)
+      .json({ error: "Görüş məlumatları yanlışdır.", errors });
   }
 
   if (!demo && !calendarAccessToken) {
@@ -107,6 +126,82 @@ router.get("/", requireAuth, async (req, res) => {
   try {
     const meetings = await getMeetingsByUser(req.firebaseUser.uid);
     return res.json({ meetings });
+  } catch (err) {
+    return res.status(503).json({ error: err.message });
+  }
+});
+
+function notFound(res) {
+  return res.status(404).json({ error: "Görüş tapılmadı." });
+}
+
+// GET /api/meetings/:id — tək görüşü oxu
+router.get("/:id", requireAuth, async (req, res) => {
+  try {
+    const meeting = await getMeetingById(req.firebaseUser.uid, req.params.id);
+    return meeting ? res.json({ meeting }) : notFound(res);
+  } catch (err) {
+    return res.status(503).json({ error: err.message });
+  }
+});
+
+// PUT /api/meetings/:id — görüşü yenilə (yalnız göndərilən sahələr dəyişir)
+router.put("/:id", requireAuth, async (req, res) => {
+  const changes = pickEditable(req.body);
+
+  if (Object.keys(changes).length === 0) {
+    return res
+      .status(400)
+      .json({ error: "Yeniləmək üçün heç bir sahə göndərilməyib." });
+  }
+
+  try {
+    const current = await getMeetingById(req.firebaseUser.uid, req.params.id);
+    if (!current) return notFound(res);
+
+    // Onlayn platforma ilə fiziki ünvan bir-birini istisna edir.
+    if (changes.platform && changes.location) {
+      return res.status(400).json({
+        error: "Görüş məlumatları yanlışdır.",
+        errors: ["Platforma və fiziki ünvan eyni vaxtda göndərilə bilməz."],
+      });
+    }
+    if (changes.platform) changes.location = null;
+    else if (changes.location) changes.platform = null;
+
+    const merged = { ...current, ...changes };
+    const timeChanged = "date" in changes || "time" in changes;
+
+    const errors = validateMeetingDetails(merged, {
+      requireAll: true,
+      rejectPast: timeChanged,
+    });
+
+    if (errors.length > 0) {
+      return res
+        .status(400)
+        .json({ error: "Görüş məlumatları yanlışdır.", errors });
+    }
+
+    if ("duration" in changes) changes.duration = Number(changes.duration);
+
+    const meeting = await updateMeeting(
+      req.firebaseUser.uid,
+      req.params.id,
+      changes
+    );
+
+    return meeting ? res.json({ meeting }) : notFound(res);
+  } catch (err) {
+    return res.status(503).json({ error: err.message });
+  }
+});
+
+// DELETE /api/meetings/:id — görüşü sil (yalnız Firestore qeydi)
+router.delete("/:id", requireAuth, async (req, res) => {
+  try {
+    const deleted = await deleteMeeting(req.firebaseUser.uid, req.params.id);
+    return deleted ? res.status(204).end() : notFound(res);
   } catch (err) {
     return res.status(503).json({ error: err.message });
   }
