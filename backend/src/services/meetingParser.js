@@ -191,9 +191,19 @@ function parseParticipant(rawText) {
     .replace(/microsoft teams/g, " ")
     .replace(/\b(zoom|teams|meet)\b/g, " ");
 
+  // Müraciət: "Qafar bəylə", "Aysel xanım ilə" → ad müraciətlə birlikdə.
+  const honorific = text.match(
+    /(?:^|\s)([a-zəğıöüşç]{2,})\s+(bəy|bey|xanım|xanim)(?:\s*(?:lə|la|le|ilə|ile))?(?![a-zəğıöüşç])/
+  );
+
+  if (honorific) {
+    const title = honorific[2][0] === "x" ? "xanım" : "bəy";
+    return `${capitalize(honorific[1])} ${title}`;
+  }
+
   const explicit =
-    text.match(/(?:^|\s)([a-zəğıöüşç]+?)\s+(?:ilə|ile)\s+görüş/) ||
-    text.match(/(?:^|\s)([a-zəğıöüşç]+?)(?:lə|la|le)\s+görüş/);
+    text.match(/(?:^|\s)([a-zəğıöüşç]+?)\s+(?:ilə|ile)\s+(?:görüş|gorus)/) ||
+    text.match(/(?:^|\s)([a-zəğıöüşç]+?)(?:lə|la|le)\s+(?:görüş|gorus)/);
 
   if (explicit) return capitalize(explicit[1]);
 
@@ -314,22 +324,23 @@ export function getMissingDetails(details) {
     questions.push("Görüş saat neçədə olacaq?");
   }
 
-  if (!details.participant) {
-    questions.push("Görüşdə kim iştirak edəcək?");
-  }
-
-  if (!details.email) {
-    questions.push("İştirakçının e-poçt ünvanı nədir? (dəvət üçün)");
-  }
-
   if (!details.duration) {
     questions.push("Görüş neçə dəqiqə davam edəcək?");
+  }
+
+  if (!details.participant) {
+    questions.push("Görüşdə kim iştirak edəcək?");
   }
 
   if (!details.platform && !details.location) {
     questions.push(
       "Görüş onlayn olacaq, yoxsa fiziki ünvanı yazın? (məs: Google Meet, Zoom və ya ofis ünvanı)"
     );
+  }
+
+  // E-poçt yalnız onlayn görüşdə soruşulur — fiziki ünvanda dəvət göndərilmir.
+  if (!details.email && !details.location) {
+    questions.push("İştirakçının e-poçt ünvanı nədir? (dəvət üçün)");
   }
 
   return questions;

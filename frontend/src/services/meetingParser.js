@@ -184,9 +184,19 @@ function parseDuration(text) {
 }
 
 function parseParticipant(text) {
+  // Müraciət: "Qafar bəylə", "Aysel xanım ilə" → ad müraciətlə birlikdə.
+  const honorific = text.match(
+    /(?:^|\s)([a-zəğıöüşç]{2,})\s+(bəy|bey|xanım|xanim)(?:\s*(?:lə|la|le|ilə|ile))?(?![a-zəğıöüşç])/
+  );
+
+  if (honorific) {
+    const title = honorific[2][0] === "x" ? "xanım" : "bəy";
+    return `${capitalize(honorific[1])} ${title}`;
+  }
+
   const explicit =
-    text.match(/(?:^|\s)([a-zəğıöüşç]+?)\s+(?:ilə|ile)\s+görüş/) ||
-    text.match(/(?:^|\s)([a-zəğıöüşç]+?)(?:lə|la|le)\s+görüş/);
+    text.match(/(?:^|\s)([a-zəğıöüşç]+?)\s+(?:ilə|ile)\s+(?:görüş|gorus)/) ||
+    text.match(/(?:^|\s)([a-zəğıöüşç]+?)(?:lə|la|le)\s+(?:görüş|gorus)/);
 
   if (explicit) return capitalize(explicit[1]);
 
@@ -299,36 +309,252 @@ export function parseMeetingRequest(text, now = new Date()) {
   };
 }
 
-export function getMissingDetails(details) {
-  const questions = [];
+// Çatışmayan sahələr sual sırası ilə. E-poçt yalnız onlayn görüşdə
+// soruşulur — fiziki ünvanda dəvət göndərilmir.
+const MISSING_RULES = [
+  {
+    field: "date",
+    question: "Görüş hansı tarixdə olacaq?",
+    missing: (d) => !d.date,
+  },
+  {
+    field: "time",
+    question: "Görüş saat neçədə olacaq?",
+    missing: (d) => !d.time,
+  },
+  {
+    field: "duration",
+    question: "Görüş neçə dəqiqə davam edəcək?",
+    missing: (d) => !d.duration,
+  },
+  {
+    field: "participant",
+    question: "Görüşdə kim iştirak edəcək?",
+    missing: (d) => !d.participant,
+  },
+  {
+    field: "place",
+    question:
+      "Görüş onlayn olacaq, yoxsa fiziki ünvanı yazın? (məs: Google Meet, Zoom və ya ofis ünvanı)",
+    missing: (d) => !d.platform && !d.location,
+  },
+  {
+    field: "email",
+    question: "İştirakçının e-poçt ünvanı nədir? (dəvət üçün)",
+    missing: (d) => !d.email && !d.location,
+  },
+];
 
-  if (!details.date) {
-    questions.push("Görüş hansı tarixdə olacaq?");
+// Yaratmaq üçün mütləq olanlar — bunları keçmək olmur.
+export const REQUIRED_FIELDS = ["date", "time", "duration"];
+
+export function getMissingList(details, skipped = []) {
+  const skip = new Set(skipped || []);
+  const data = details || {};
+
+  return MISSING_RULES.filter(
+    (rule) => !skip.has(rule.field) && rule.missing(data)
+  );
+}
+
+export function getMissingDetails(details, skipped = []) {
+  return getMissingList(details, skipped).map((item) => item.question);
+}
+
+function normWords(text) {
+  return ` ${String(text || "")
+    .toLowerCase()
+    .replace(/saatlıq/g, " ")
+    .replace(/[.,!?;:…]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()} `;
+}
+
+const SKIP_WORDS = [
+  "yox",
+  "yoxdur",
+  "yoxdu",
+  "xeyr",
+  "lazım deyil",
+  "lazim deyil",
+  "gərək deyil",
+  "gerek deyil",
+  "gərək yoxdur",
+  "gerek yoxdur",
+  "vacib deyil",
+  "önəmli deyil",
+  "onemli deyil",
+  "fərqi yoxdur",
+  "ferqi yoxdur",
+  "fərq etməz",
+  "ferq etmez",
+  "keç",
+  "kec",
+  "skip",
+  "bilmirəm",
+  "bilmirem",
+];
+
+const FIELD_CUES = [
+  {
+    field: "email",
+    cues: ["e-poçt", "epoçt", "e-poct", "epoct", "e-mail", "email", "mail", "poçt", "poct"],
+  },
+  {
+    field: "participant",
+    cues: ["iştirakçı", "istirakci", "adam", "participant"],
+  },
+  { field: "date", cues: ["tarix", "date", "gün", "gun"] },
+  { field: "time", cues: ["saat", "vaxt", "time"] },
+  { field: "duration", cues: ["müddət", "muddet", "dəqiqə", "deqiqe", "duration"] },
+  {
+    field: "place",
+    cues: [
+      "platforma",
+      "zoom",
+      "meet",
+      "teams",
+      "ünvan",
+      "unvan",
+      "ofis",
+      "yer",
+      "məkan",
+      "mekan",
+      "location",
+    ],
+  },
+];
+
+function hasSkipWord(phrase) {
+  return SKIP_WORDS.some((word) => phrase.includes(` ${word} `));
+}
+
+// Təkcə keçmək sözlərindən ibarət cavab ("yox", "keç").
+export function isBareSkip(text) {
+  const cleaned = String(text || "")
+    .toLowerCase()
+    .trim()
+    .replace(/[.?!…\s]+$/g, "");
+
+  return SKIP_WORDS.includes(cleaned);
+}
+
+// "email yoxdur" kimi açıq sahə göstərilən keçmələr.
+export function detectExplicitSkips(text) {
+  const phrase = normWords(text);
+
+  if (!hasSkipWord(phrase)) return [];
+
+  return FIELD_CUES.filter(({ cues }) =>
+    cues.some((cue) => phrase.includes(cue))
+  ).map(({ field }) => field);
+}
+
+// Keçmək istəyi hansı sahəyə aiddir: açıq deyilibsə o, yoxsa hazırkı sual.
+export function detectSkippedField(text, pendingField) {
+  const explicit = detectExplicitSkips(text);
+
+  if (explicit.length > 0) return explicit[0];
+  if (hasSkipWord(normWords(text))) return pendingField || null;
+
+  return null;
+}
+
+const CANCEL_WORDS = [
+  "ləğv",
+  "legv",
+  "ləğv et",
+  "legv et",
+  "imtina",
+  "dayan",
+  "dayandır",
+  "dayandir",
+  "vaz keç",
+  "vaz kec",
+  "cancel",
+];
+
+export function isCancelIntent(text) {
+  const cleaned = String(text || "")
+    .toLowerCase()
+    .trim()
+    .replace(/[.?!…\s]+$/g, "");
+
+  if (CANCEL_WORDS.includes(cleaned)) return true;
+
+  return (
+    cleaned.includes("ləğv et") ||
+    cleaned.includes("legv et") ||
+    cleaned.includes("vaz keç") ||
+    cleaned.includes("vaz kec")
+  );
+}
+
+const CONFIRM_WORDS = [
+  "bəli",
+  "beli",
+  "hə",
+  "he",
+  "həh",
+  "ok",
+  "okay",
+  "okey",
+  "təsdiq",
+  "tesdiq",
+  "təsdiqlə",
+  "tesdiqle",
+  "razıyam",
+  "raziyam",
+  "düzdür",
+  "duzdur",
+  "yaxşıdır",
+  "yaxsidir",
+  "elədir",
+  "eledir",
+  "yarad",
+  "yarat",
+  "getsin",
+  "olsun",
+];
+
+export function isConfirmIntent(text) {
+  const cleaned = String(text || "")
+    .toLowerCase()
+    .trim()
+    .replace(/[.?!…\s]+$/g, "");
+
+  if (CONFIRM_WORDS.includes(cleaned)) return true;
+
+  return cleaned.includes("təsdiq et") || cleaned.includes("tesdiq et");
+}
+
+// Cavabda açıq deyilən DOLU sahələr (düzəliş üçün təmizlənir).
+export function detectCorrections(text, details) {
+  if (!text || !details) return [];
+
+  const normalized = String(text).toLowerCase();
+  const out = [];
+
+  if (details.date && parseDate(normalized)) out.push("date");
+  if (details.time && parseSpokenTime(normalized)) out.push("time");
+  if (details.duration && parseDuration(normalized)) out.push("duration");
+  if (details.email && parseEmail(normalized)) out.push("email");
+  if (details.platform && parsePlatform(normalized)) out.push("platform");
+  if (details.location && parseLocation(normalized)) out.push("location");
+
+  if (details.participant) {
+    const explicit = parseParticipant(normalized);
+    const guessed = !explicit && guessName(normalized);
+    const marked =
+      normalized.includes("olsun") ||
+      FIELD_CUES.find((entry) => entry.field === "participant").cues.some(
+        (cue) => normalized.includes(cue)
+      );
+
+    if (explicit || (guessed && marked)) out.push("participant");
   }
 
-  if (!details.time) {
-    questions.push("Görüş saat neçədə olacaq?");
-  }
-
-  if (!details.participant) {
-    questions.push("Görüşdə kim iştirak edəcək?");
-  }
-
-  if (!details.email) {
-    questions.push("İştirakçının e-poçt ünvanı nədir? (dəvət üçün)");
-  }
-
-  if (!details.duration) {
-    questions.push("Görüş neçə dəqiqə davam edəcək?");
-  }
-
-  if (!details.platform && !details.location) {
-    questions.push(
-      "Görüş onlayn olacaq, yoxsa fiziki ünvanı yazın? (məs: Google Meet, Zoom və ya ofis ünvanı)"
-    );
-  }
-
-  return questions;
+  return out;
 }
 
 // Cavabdan bütün əskik sahələri doldurmağa çalışır.

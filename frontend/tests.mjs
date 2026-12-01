@@ -1,0 +1,180 @@
+import {
+  detectCorrections,
+  detectExplicitSkips,
+  detectSkippedField,
+  getMissingDetails,
+  getMissingList,
+  isBareSkip,
+  isCancelIntent,
+  isConfirmIntent,
+  parseMeetingRequest as parseMeetingRequestAt,
+  REQUIRED_FIELDS,
+} from "./src/services/meetingParser.js";
+import {
+  CALENDAR_TOKEN_KEY,
+  clearCalendarToken,
+  loadCalendarToken,
+  saveCalendarToken,
+} from "./src/services/calendarToken.js";
+
+// Sabit vaxt: Bakıda 29.11.2026 00:30.
+const NOW = new Date("2026-11-28T20:30:00Z");
+const parseMeetingRequest = (text) => parseMeetingRequestAt(text, NOW);
+
+let failures = 0;
+function check(name, actual, expected) {
+  const a = JSON.stringify(actual);
+  const e = JSON.stringify(expected);
+  if (a === e) {
+    console.log(`OK   ${name}`);
+  } else {
+    failures++;
+    console.log(`FAIL ${name}\n  actual:   ${a}\n  expected: ${e}`);
+  }
+}
+
+// 1. Müraciət
+check(
+  "honorific.bey",
+  parseMeetingRequest("sabah saat 10-da Qafar bəylə zoom görüş").participant,
+  "Qafar bəy"
+);
+check(
+  "honorific.xanim",
+  parseMeetingRequest("sabah saat 10-da Aysel xanımla zoom görüş").participant,
+  "Aysel xanım"
+);
+check(
+  "honorific.title",
+  parseMeetingRequest("sabah saat 10-da Qafar bəylə zoom görüş").title,
+  "Qafar bəy ilə görüş"
+);
+check(
+  "honorific.ascii",
+  parseMeetingRequest("sabah saat 10-da Qafar beyle zoom gorus").participant,
+  "Qafar bəy"
+);
+check(
+  "az-letter.ascii-ile",
+  parseMeetingRequest("sabah saat 12-de Tural ile gorus").participant,
+  "Tural"
+);
+
+// 2. Kontekstli suallar
+check(
+  "ctx.location-skips-email",
+  getMissingDetails({
+    date: "2026-12-03",
+    time: "10:30",
+    duration: 30,
+    participant: "Tural",
+    location: "Ofis",
+  }),
+  []
+);
+check(
+  "ctx.online-asks-email",
+  getMissingDetails({
+    date: "2026-12-03",
+    time: "10:30",
+    duration: 30,
+    participant: "Aysel",
+    platform: "Zoom",
+  }),
+  ["İştirakçının e-poçt ünvanı nədir? (dəvət üçün)"]
+);
+check(
+  "ctx.order",
+  getMissingList({}).map((item) => item.field),
+  ["date", "time", "duration", "participant", "place", "email"]
+);
+check(
+  "ctx.skipped-filtered",
+  getMissingList({}, ["email", "place"]).map((item) => item.field),
+  ["date", "time", "duration", "participant"]
+);
+check("ctx.required", REQUIRED_FIELDS, ["date", "time", "duration"]);
+
+// 3. Keçmək istəyi
+check("skip.bare-yox", isBareSkip("yox"), true);
+check("skip.bare-punct", isBareSkip("Yox."), true);
+check("skip.bare-kec", isBareSkip("keç"), true);
+check("skip.bare-no", isBareSkip("sabah"), false);
+check("skip.bare-name", isBareSkip("Aysel"), false);
+check(
+  "skip.explicit-email",
+  detectSkippedField("email yoxdur", "participant"),
+  "email"
+);
+check(
+  "skip.explicit-multi",
+  detectExplicitSkips("email və ünvan lazım deyil"),
+  ["email", "place"]
+);
+check(
+  "skip.pending-fallback",
+  detectSkippedField("fərqi yoxdur", "place"),
+  "place"
+);
+check("skip.none", detectSkippedField("Aysel", "participant"), null);
+
+// 4. Ləğv və təsdiq
+check("cancel.phrase", isCancelIntent("ləğv et"), true);
+check("cancel.phrase-punct", isCancelIntent("Ləğv et."), true);
+check("cancel.sentence", isCancelIntent("Görüşü ləğv et"), true);
+check("cancel.no", isCancelIntent("sabah"), false);
+check("cancel.name", isCancelIntent("Aysel"), false);
+check("confirm.beli", isConfirmIntent("bəli"), true);
+check("confirm.ok", isConfirmIntent("ok"), true);
+check("confirm.phrase", isConfirmIntent("Təsdiq et"), true);
+check("confirm.no", isConfirmIntent("sabah"), false);
+
+// 5. Düzəlişlər
+check(
+  "fix.time",
+  detectCorrections("saat 5 olsun", { time: "10:00" }),
+  ["time"]
+);
+check("fix.unfilled", detectCorrections("sabah", { date: null }), []);
+check("fix.beli", detectCorrections("bəli", { participant: "Aysel" }), []);
+check(
+  "fix.participant",
+  detectCorrections("Qafar olsun", { participant: "Aysel" }),
+  ["participant"]
+);
+check("fix.no-text", detectCorrections("", { time: "10:00" }), []);
+
+// 6. Təqvim tokeni (node-da localStorage yoxdur — yaddaş stəbi)
+const memStore = new Map();
+globalThis.localStorage = {
+  getItem: (key) => (memStore.has(key) ? memStore.get(key) : null),
+  setItem: (key, value) => memStore.set(key, String(value)),
+  removeItem: (key) => memStore.delete(key),
+};
+
+check("token.save-bool", saveCalendarToken("tok-123"), true);
+check("token.roundtrip", loadCalendarToken(), "tok-123");
+
+const realNow = Date.now;
+Date.now = () => realNow() + 61 * 60 * 1000;
+check("token.expired", loadCalendarToken(), null);
+check(
+  "token.expired-removed",
+  memStore.has(CALENDAR_TOKEN_KEY),
+  false
+);
+Date.now = realNow;
+
+memStore.set(CALENDAR_TOKEN_KEY, "{sinmis-json");
+check("token.corrupt", loadCalendarToken(), null);
+
+saveCalendarToken("tok-456");
+clearCalendarToken();
+check("token.cleared", loadCalendarToken(), null);
+
+if (failures > 0) {
+  console.log(`${failures} test FAILED`);
+  process.exitCode = 1;
+} else {
+  console.log("ALL TESTS PASSED");
+}

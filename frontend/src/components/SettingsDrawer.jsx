@@ -17,8 +17,10 @@ function SettingsDrawer({
   onLoggedOut,
   theme,
   onThemeChange,
+  open,
+  onOpenChange,
 }) {
-  const [open, setOpen] = useState(false);
+  const setOpen = onOpenChange;
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
@@ -50,7 +52,7 @@ function SettingsDrawer({
       document.removeEventListener("keydown", onKeyDown);
       document.body.style.overflow = "";
     };
-  }, [open]);
+  }, [open, setOpen]);
 
   const close = () => {
     setOpen(false);
@@ -63,7 +65,15 @@ function SettingsDrawer({
       setError("");
 
       if (!firebaseUser) {
-        await loginWithGoogle();
+        const { calendarAccessToken } = await loginWithGoogle();
+
+        // Giriş pəncərəsində təqvim icazəsi də verilibsə ikinci popup lazım deyil.
+        if (calendarAccessToken) {
+          onTokenReceived(calendarAccessToken);
+          setError("");
+          setLoading(false);
+          return;
+        }
       }
 
       calendarLogin();

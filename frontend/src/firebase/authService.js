@@ -13,6 +13,9 @@ import { auth } from "./config";
 
 const provider = new GoogleAuthProvider();
 
+// Girişlə birlikdə təqvim də avtomatik qoşulur — tək popup kifayətdir.
+provider.addScope("https://www.googleapis.com/auth/calendar.events");
+
 const ensurePersistence = () =>
   setPersistence(auth, browserLocalPersistence);
 
@@ -20,9 +23,12 @@ export const loginWithGoogle = async () => {
   await ensurePersistence();
 
   const result = await signInWithPopup(auth, provider);
+  const credential = GoogleAuthProvider.credentialFromResult(result);
 
   return {
     user: result.user,
+    // İstifadəçi təqvim icazəsini verməsə null olur — onda ayarlardan qoşulur.
+    calendarAccessToken: credential?.accessToken ?? null,
   };
 };
 

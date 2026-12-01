@@ -183,6 +183,21 @@ check("val.bad-platform", validateMeetingDetails({ ...good, platform: "Skype" })
 check("val.past", validateMeetingDetails({ ...good, date: "2026-11-01" }, { rejectPast: true, now: NOW }), ["Görüş vaxtı keçmişdə ola bilməz."]);
 check("val.require-all", validateMeetingDetails({}, { requireAll: true }).length, 3);
 
+// 9b. Müraciət: ad müraciətlə birlikdə tanınır
+check("honorific.bey", parseMeetingRequest("sabah saat 10-da Qafar bəylə zoom görüş").participant, "Qafar bəy");
+check("honorific.xanim", parseMeetingRequest("sabah saat 10-da Aysel xanımla zoom görüş").participant, "Aysel xanım");
+check("honorific.title", parseMeetingRequest("sabah saat 10-da Qafar bəylə zoom görüş").title, "Qafar bəy ilə görüş");
+check("honorific.spaced", parseMeetingRequest("sabah saat 10-da Qafar bəy ilə görüş").participant, "Qafar bəy");
+check("honorific.ascii", parseMeetingRequest("sabah saat 10-da Qafar beyle zoom gorus").participant, "Qafar bəy");
+check("az-letter.ascii-ile", parseMeetingRequest("sabah saat 12-de Tural ile gorus").participant, "Tural");
+
+// 9c. Kontekst: fiziki ünvanda e-poçt soruşulmur; e-poçt axırıncı sualdır
+check("ctx.location-skips-email", getMissingDetails({ date: "2026-12-03", time: "10:30", duration: 30, participant: "Tural", location: "Ofis" }), []);
+check("ctx.online-asks-email", getMissingDetails({ date: "2026-12-03", time: "10:30", duration: 30, participant: "Aysel", platform: "Zoom" }), ["İştirakçının e-poçt ünvanı nədir? (dəvət üçün)"]);
+const allMissing = getMissingDetails({});
+check("ctx.order-first", allMissing[0], "Görüş hansı tarixdə olacaq?");
+check("ctx.order-last", allMissing[allMissing.length - 1], "İştirakçının e-poçt ünvanı nədir? (dəvət üçün)");
+
 // 10. HTTP: validasiya və auth (Firestore tələb olunmur)
 const server = createApp().listen(0);
 const base = `http://localhost:${server.address().port}`;

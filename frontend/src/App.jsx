@@ -1,4 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
+import { FiCalendar } from "react-icons/fi";
+import { hasGrantedAllScopesGoogle, useGoogleLogin } from "@react-oauth/google";
 import Chat from "./components/Chat";
 import SettingsDrawer from "./components/SettingsDrawer";
 import Landing from "./pages/Landing";
@@ -9,6 +11,80 @@ import { Link, Navigate, Route, Router, Routes } from "./router";
 import "./App.css";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "./firebase/config";
+import {
+  clearCalendarToken,
+  loadCalendarToken,
+  saveCalendarToken,
+} from "./services/calendarToken";
+
+const CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.events";
+
+// Təqvim bağlantısını idarə edir: saxlama, vaxtı keçəndə təmizləmə və
+// icazə varsa səssiz bərpa. Alınmasa qoşma ikonu görünür.
+function useCalendarConnection(firebaseUser) {
+  const [accessToken, setAccessToken] = useState(() => loadCalendarToken());
+  const silentTried = useRef(false);
+  const persistOk = useRef(true);
+  const uidRef = useRef(firebaseUser?.uid);
+
+  const handleTokenReceived = useCallback((token) => {
+    persistOk.current = saveCalendarToken(token);
+    setAccessToken(token);
+  }, []);
+
+  const handleTokenCleared = useCallback(() => {
+    // Əl ilə kəsilib — səssiz bərpa cəhd edilməsin.
+    silentTried.current = true;
+    clearCalendarToken();
+    setAccessToken(null);
+  }, []);
+
+  const silentLogin = useGoogleLogin({
+    scope: CALENDAR_SCOPE,
+    prompt: "none",
+    onSuccess: (response) => {
+      if (hasGrantedAllScopesGoogle(response, CALENDAR_SCOPE)) {
+        handleTokenReceived(response.access_token);
+      }
+    },
+    onError: () => {},
+  });
+
+  // Yeni token gələndə növbəti kəsilmədə səssiz cəhd yenidən icazəlidir.
+  useEffect(() => {
+    if (accessToken) silentTried.current = false;
+  }, [accessToken]);
+
+  // İstifadəçi dəyişəndə (çıxış/giriş) bayraq sıfırlanır.
+  useEffect(() => {
+    if (uidRef.current !== firebaseUser?.uid) {
+      uidRef.current = firebaseUser?.uid;
+      silentTried.current = false;
+    }
+  }, [firebaseUser]);
+
+  // Giriş var, token yoxdur — bir dəfə səssiz bərpa cəhdi.
+  useEffect(() => {
+    if (!firebaseUser || accessToken || silentTried.current) return;
+    silentTried.current = true;
+    try {
+      silentLogin();
+    } catch {
+      // Alınmasa qoşma ikonu qalır.
+    }
+  }, [firebaseUser, accessToken, silentLogin]);
+
+  // Vaxtı keçmiş tokeni təmizlə — sonra səssiz cəhd işə düşür.
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (!persistOk.current) return;
+      if (!loadCalendarToken()) setAccessToken(null);
+    }, 60_000);
+    return () => clearInterval(id);
+  }, []);
+
+  return { accessToken, handleTokenReceived, handleTokenCleared };
+}
 
 // Giriş tələb edən səhifələrin ortaq çərçivəsi: başlıq + naviqasiya.
 function AppShell({
@@ -21,6 +97,8 @@ function AppShell({
   onThemeChange,
   children,
 }) {
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
   return (
     <div className="app">
       <header className="chat-header">
@@ -29,6 +107,15 @@ function AppShell({
         </Link>
 
         <div className="header-right">
+          {!accessToken && (
+            <button
+              className="icon-btn nav-connect"
+              onClick={() => setDrawerOpen(true)}
+              title="Google Calendar-ı qoş"
+            >
+              <FiCalendar />
+            </button>
+          )}
           <SettingsDrawer
             firebaseUser={firebaseUser}
             isCalendarConnected={!!accessToken}
@@ -37,6 +124,8 @@ function AppShell({
             onLoggedOut={onLoggedOut}
             theme={theme}
             onThemeChange={onThemeChange}
+            open={drawerOpen}
+            onOpenChange={setDrawerOpen}
           />
         </div>
       </header>
@@ -47,9 +136,10 @@ function AppShell({
 }
 
 function App() {
-  const [accessToken, setAccessToken] = useState(null);
   const [firebaseUser, setFirebaseUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const { accessToken, handleTokenReceived, handleTokenCleared } =
+    useCalendarConnection(firebaseUser);
   const [theme, setTheme] = useState(
     () => localStorage.getItem("voicemeet-theme") || "light"
   );
@@ -71,9 +161,9 @@ function App() {
   const shellProps = {
     firebaseUser,
     accessToken,
-    onTokenReceived: setAccessToken,
-    onCalendarDisconnect: () => setAccessToken(null),
-    onLoggedOut: () => setAccessToken(null),
+    onTokenReceived: handleTokenReceived,
+    onCalendarDisconnect: handleTokenCleared,
+    onLoggedOut: handleTokenCleared,
     theme,
     onThemeChange: setTheme,
   };
@@ -107,6 +197,7 @@ function App() {
               firebaseUser={firebaseUser}
               theme={theme}
               onThemeChange={setTheme}
+              onTokenReceived={handleTokenReceived}
             />
           }
         />
@@ -117,6 +208,7 @@ function App() {
               firebaseUser={firebaseUser}
               theme={theme}
               onThemeChange={setTheme}
+              onTokenReceived={handleTokenReceived}
             />
           }
         />

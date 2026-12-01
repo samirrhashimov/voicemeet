@@ -160,6 +160,15 @@
   display: block;
 }
 
+.nav-connect {
+  color: var(--accent);
+}
+
+.nav-connect:hover {
+  color: var(--accent);
+  background: var(--success-bg);
+}
+
 .theme-switch {
   display: flex;
   gap: 2px;
@@ -217,8 +226,23 @@
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 20px;
   padding: 26px 20px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+.messages::-webkit-scrollbar {
+  width: 8px;
+}
+
+.messages::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 8px;
+}
+
+.messages::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 .msg {
@@ -233,8 +257,8 @@
   max-width: 78%;
   background: var(--bubble-bg);
   color: var(--bubble-text);
-  padding: 10px 16px;
-  border-radius: 18px 18px 4px 18px;
+  padding: 11px 17px;
+  border-radius: 20px 20px 6px 20px;
 }
 
 .msg.assistant {
@@ -245,6 +269,7 @@
 
 .msg.assistant p {
   margin-bottom: 8px;
+  max-width: 70ch;
 }
 
 .msg.assistant p:last-child {
@@ -306,6 +331,26 @@
   margin-bottom: 0;
 }
 
+.card-head .status-pill {
+  margin-left: auto;
+}
+
+.card-icon {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  background: var(--success-bg);
+  color: var(--success-text);
+  border-radius: 10px;
+  font-size: 16px;
+}
+
+.card-icon svg {
+  display: block;
+}
+
 .mono {
   font-family: Consolas, monospace;
   font-size: 12px;
@@ -337,13 +382,25 @@
 
 .details-grid input,
 .details-grid select {
-  padding: 9px 11px;
+  padding: 10px 12px;
   border: 1px solid var(--input-border);
-  border-radius: 8px;
+  border-radius: 10px;
   font-size: 14px;
   font-family: inherit;
   color: var(--text);
   background: var(--input-bg);
+}
+
+.details-grid .span-2 {
+  grid-column: 1 / -1;
+}
+
+.details-grid .group-label {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  margin: 8px 0 -2px;
 }
 
 .details-grid input:disabled,
@@ -587,6 +644,56 @@
   }
 }
 
+/* Sualın altında soldakı dayandırma mətni — parıltı yazının üstündə gəzir */
+.stop-link {
+  display: inline-block;
+  margin-top: 2px;
+  padding: 2px 0;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  border: none;
+  opacity: 0.55;
+  background: linear-gradient(
+    100deg,
+    var(--muted) 0%,
+    var(--muted) 40%,
+    #ffffff 50%,
+    var(--muted) 60%,
+    var(--muted) 100%
+  );
+  background-size: 250% 100%;
+  background-repeat: no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  cursor: pointer;
+  animation: stop-shine 2.4s ease-in-out infinite;
+}
+
+.stop-link:hover:not(:disabled) {
+  opacity: 1;
+  text-decoration: underline;
+  text-decoration-color: var(--muted);
+  text-underline-offset: 3px;
+}
+
+.stop-link:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+
+@keyframes stop-shine {
+  0% {
+    background-position: 100% 0;
+  }
+  55%,
+  100% {
+    background-position: 0% 0;
+  }
+}
+
 /* Aşağı yazı qutusu */
 
 .composer-wrap {
@@ -597,12 +704,12 @@
 .composer {
   display: flex;
   align-items: flex-end;
-  gap: 10px;
+  gap: 8px;
   background: var(--card-bg);
   border: 1px solid var(--input-border);
-  border-radius: 22px;
-  padding: 8px 8px 8px 10px;
-  box-shadow: 0 4px 20px var(--shadow-strong);
+  border-radius: 26px;
+  padding: 10px 10px 10px 12px;
+  box-shadow: 0 6px 24px var(--shadow-strong);
 }
 
 .composer textarea {
@@ -776,6 +883,10 @@ h3 {
   }
 
   .composer-drop {
+    animation: none;
+  }
+
+  .stop-link {
     animation: none;
   }
 }

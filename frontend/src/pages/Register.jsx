@@ -9,7 +9,7 @@ import {
 } from "../firebase/authService";
 import "./Auth.css";
 
-function Register({ firebaseUser, theme, onThemeChange }) {
+function Register({ firebaseUser, theme, onThemeChange, onTokenReceived }) {
   const navigate = useNavigate();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -48,7 +48,8 @@ function Register({ firebaseUser, theme, onThemeChange }) {
     setError("");
     setLoading(true);
     try {
-      await loginWithGoogle();
+      const { calendarAccessToken } = await loginWithGoogle();
+      if (calendarAccessToken) onTokenReceived?.(calendarAccessToken);
       navigate("/app");
     } catch (err) {
       setError(translateAuthError(err));
