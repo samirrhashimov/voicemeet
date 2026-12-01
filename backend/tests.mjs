@@ -72,6 +72,20 @@ check(
   "2027-01-03"
 );
 
+// 2c. Dəqiqəsiz saat yazılışları
+for (const [text, expected] of [
+  ["sabah saat 10-da Aysellə 45 dəqiqəlik Google Meet görüşü yarat", "10:00"],
+  ["saat 12-də", "12:00"],
+  ["saat 3-də", "15:00"],
+  ["saat 10 da", "10:00"],
+  ["saat 10:30-da", "10:30"],
+  ["saat 14-də", "14:00"],
+]) {
+  check(`time.${text.slice(0, 28)}`, parseMeetingRequest(text).time, expected);
+}
+check("time.answer-only", updateMeetingDetails({ time: null }, "10 da").time, "10:00");
+check("time.no-false-positive", parseMeetingRequest("45 dəqiqəlik görüş").time, null);
+
 // 3. Dəqiqləşdirmə cavabları bütün sahələri doldurmalıdır
 let d3 = parseMeetingRequest("görüş yarat");
 check("empty.missing-count", getMissingDetails(d3).length, 6);

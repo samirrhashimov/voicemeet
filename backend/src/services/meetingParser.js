@@ -77,6 +77,24 @@ function parseSpokenTime(text) {
     }
   }
 
+  // "saat 10-da", "saat 3-də", "saat 10" (dəqiqəsiz) və ya cavab kimi yalnız "10 da".
+  // 1-7 arası saatlar iş günü fərziyyəsi ilə günortadan sonra sayılır (3 → 15:00);
+  // nəticə təsdiq kartında göstərilir və istifadəçi düzəldə bilər.
+  match =
+    text.match(
+      /saat\s*(\d{1,2})(?:\s*-\s*|\s+)?(?:da|də|ta|tə|a|ə)?(?![\p{L}\d:.])/u
+    ) || text.match(/^\s*(\d{1,2})\s*-?\s*(?:da|də|ta|tə)\s*$/u);
+
+  if (match) {
+    let hour = Number(match[1]);
+
+    if (hour >= 1 && hour <= 7) hour += 12;
+
+    if (hour <= 23) {
+      return `${String(hour).padStart(2, "0")}:00`;
+    }
+  }
+
   // Saat on otuzda
   match = text.match(
     /(?:saat\s+)?(on|iyirmi|otuz|qirx|qırx|bir|iki|uc|üç|dord|dörd|bes|beş)\s+(otuz|on|iyirmi|qirx|qırx|əlli|elli|bir|iki|uc|üç|dord|dörd|bes|beş)(?:da|də|ta|tə)?/
