@@ -1,4 +1,7 @@
-import { verifyIdToken } from "../services/firestoreService.js";
+import {
+  isFirestoreReady,
+  verifyIdToken,
+} from "../services/firestoreService.js";
 
 export function getBearerToken(req) {
   const header = req.headers.authorization || "";
@@ -29,6 +32,14 @@ export async function requireAuth(req, res, next) {
 
   if (!token) {
     return res.status(401).json({ error: "Google hesabına daxil olmamısan." });
+  }
+
+  // Firebase Admin qoşulmayıbsa token yoxlanıla bilməz: bu, istifadəçinin xətası (401)
+  // deyil, server konfiqurasiyasıdır (503). Frontend bu halda birbaşa Firestore rejiminə keçir.
+  if (!isFirestoreReady()) {
+    return res.status(503).json({
+      error: "Firestore aktiv deyil: Firebase Admin konfiqurasiyası yoxdur.",
+    });
   }
 
   try {
