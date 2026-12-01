@@ -35,6 +35,18 @@
   --shadow-soft: rgba(23, 23, 23, 0.05);
   --shadow-strong: rgba(23, 23, 23, 0.08);
   --typing-dot: #a3a3a3;
+  --toastify-font-family: Inter, Arial, sans-serif;
+  --toastify-toast-bd-radius: 14px;
+  --toastify-toast-min-height: 52px;
+  --toastify-toast-padding: 12px 14px;
+  --toastify-toast-shadow: 0 10px 34px var(--shadow-strong);
+  --toastify-color-light: #ffffff;
+  --toastify-color-dark: #111111;
+  --toastify-text-color-light: #171717;
+  --toastify-text-color-dark: #f5f5f5;
+  --toastify-color-success: #15803d;
+  --toastify-color-error: #b42318;
+  --toastify-color-info: #6b6b6b;
 }
 
 [data-theme="dark"] {
@@ -73,6 +85,9 @@
   --shadow-soft: rgba(0, 0, 0, 0.3);
   --shadow-strong: rgba(0, 0, 0, 0.45);
   --typing-dot: #737373;
+  --toastify-color-success: #4ade80;
+  --toastify-color-error: #ffa09e;
+  --toastify-color-info: #a3a3a3;
 }
 
 * {
@@ -136,6 +151,24 @@
 .error-message {
   color: var(--error-text);
   font-size: 12px;
+}
+
+.Toastify__toast {
+  border: 1px solid var(--border);
+}
+
+.Toastify__toast-body {
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.Toastify__close-button {
+  color: var(--faint);
+  opacity: 1;
+}
+
+.Toastify__close-button:hover {
+  color: var(--text);
 }
 
 .icon-btn {

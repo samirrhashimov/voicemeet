@@ -2,11 +2,13 @@ import { useState } from "react";
 import { FiCheck, FiMoon, FiSun } from "react-icons/fi";
 import { FcGoogle } from "react-icons/fc";
 import { Link, Navigate, useNavigate } from "../router";
+import { toast } from "react-toastify";
 import {
   loginWithEmail,
   loginWithGoogle,
   translateAuthError,
 } from "../firebase/authService";
+import { isValidEmail } from "../services/validation";
 import "./Auth.css";
 
 function Login({ firebaseUser, theme, onThemeChange, onTokenReceived }) {
@@ -27,9 +29,15 @@ function Login({ firebaseUser, theme, onThemeChange, onTokenReceived }) {
       return;
     }
 
+    if (!isValidEmail(email)) {
+      setError("E-poçt ünvanı düzgün formatda deyil.");
+      return;
+    }
+
     setLoading(true);
     try {
       await loginWithEmail(email, password);
+      toast.success("Xoş gəldin!");
       navigate("/app");
     } catch (err) {
       setError(translateAuthError(err));
@@ -44,6 +52,7 @@ function Login({ firebaseUser, theme, onThemeChange, onTokenReceived }) {
     try {
       const { calendarAccessToken } = await loginWithGoogle();
       if (calendarAccessToken) onTokenReceived?.(calendarAccessToken);
+      toast.success("Xoş gəldin!");
       navigate("/app");
     } catch (err) {
       setError(translateAuthError(err));

@@ -8,6 +8,8 @@ import Login from "./pages/Login";
 import Meetings from "./pages/Meetings";
 import Register from "./pages/Register";
 import { Link, Navigate, Route, Router, Routes } from "./router";
+import { ToastContainer } from "react-toastify";
+import "react-toastify/dist/ReactToastify.css";
 import "./App.css";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "./firebase/config";
@@ -179,6 +181,15 @@ function App() {
 
   return (
     <Router>
+      <ToastContainer
+        position="bottom-right"
+        autoClose={4000}
+        hideProgressBar={false}
+        newestOnTop
+        closeOnClick
+        pauseOnHover
+        theme={theme}
+      />
       <Routes>
         <Route
           path="/"

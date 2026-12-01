@@ -16,6 +16,10 @@ import {
   loadCalendarToken,
   saveCalendarToken,
 } from "./src/services/calendarToken.js";
+import {
+  isValidEmail,
+  validateMeetingForm,
+} from "./src/services/validation.js";
 
 // Sabit vaxt: Bakıda 29.11.2026 00:30.
 const NOW = new Date("2026-11-28T20:30:00Z");
@@ -171,6 +175,51 @@ check("token.corrupt", loadCalendarToken(), null);
 saveCalendarToken("tok-456");
 clearCalendarToken();
 check("token.cleared", loadCalendarToken(), null);
+
+// 7. Form validasiyaları
+check("email.valid", isValidEmail("aysel@example.com"), true);
+check("email.invalid", isValidEmail("nope"), false);
+check("email.empty", isValidEmail(""), false);
+
+const goodForm = {
+  title: "G",
+  date: "2026-12-03",
+  time: "10:30",
+  duration: 45,
+  participant: "Aysel",
+  email: "a@b.co",
+};
+check("form.ok", validateMeetingForm(goodForm), null);
+check(
+  "form.no-date",
+  validateMeetingForm({ ...goodForm, date: null }),
+  "Tarix tələb olunur."
+);
+check(
+  "form.bad-date",
+  validateMeetingForm({ ...goodForm, date: "2026-02-31" }),
+  "Tarix YYYY-MM-DD formatında və real olmalıdır."
+);
+check(
+  "form.bad-time",
+  validateMeetingForm({ ...goodForm, time: "25:00" }),
+  "Saat HH:mm formatında olmalıdır."
+);
+check(
+  "form.bad-duration",
+  validateMeetingForm({ ...goodForm, duration: 0 }),
+  "Müddət 1 ilə 1440 dəqiqə arasında tam ədəd olmalıdır."
+);
+check(
+  "form.bad-email",
+  validateMeetingForm({ ...goodForm, email: "x" }),
+  "E-poçt ünvanı yanlışdır."
+);
+check(
+  "form.long-title",
+  validateMeetingForm({ ...goodForm, title: "x".repeat(121) }),
+  "Başlıq ən çox 120 simvol ola bilər."
+);
 
 if (failures > 0) {
   console.log(`${failures} test FAILED`);

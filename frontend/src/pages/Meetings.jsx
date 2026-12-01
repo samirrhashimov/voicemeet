@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
+import { toast } from "react-toastify";
+import { validateMeetingForm } from "../services/validation";
 import {
   deleteMeetingRemote,
   getMeetingByIdRemote,
@@ -88,7 +90,6 @@ function Meetings() {
   const [meetings, setMeetings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
 
   const [selectedId, setSelectedId] = useState(null);
   const [detail, setDetail] = useState(null);
@@ -106,7 +107,6 @@ function Meetings() {
   const loadList = useCallback(async () => {
     setLoading(true);
     setError("");
-    setNotice("");
 
     try {
       let data;
@@ -144,7 +144,6 @@ function Meetings() {
     setForm(null);
     setSaveError("");
     setConfirmingDelete(false);
-    setNotice("");
     setDetailLoading(true);
 
     try {
@@ -205,6 +204,13 @@ function Meetings() {
       return;
     }
 
+    const validationError = validateMeetingForm({ ...detail, ...changes });
+
+    if (validationError) {
+      setSaveError(validationError);
+      return;
+    }
+
     setSaving(true);
     setSaveError("");
 
@@ -234,9 +240,9 @@ function Meetings() {
       );
       setEditing(false);
       setForm(null);
-      setNotice("Dəyişikliklər yadda saxlanıldı.");
+      toast.success("Dəyişikliklər yadda saxlanıldı.");
     } catch (err) {
-      setSaveError(err.message || "Dəyişiklikləri yadda saxlamaq olmadı.");
+      toast.error(err.message || "Dəyişiklikləri yadda saxlamaq olmadı.");
     } finally {
       setSaving(false);
     }
@@ -264,9 +270,9 @@ function Meetings() {
       setSelectedId(null);
       setDetail(null);
       setConfirmingDelete(false);
-      setNotice("Görüş silindi.");
+      toast.success("Görüş silindi.");
     } catch (err) {
-      setDetailError(err.message || "Görüşü silmək mümkün olmadı.");
+      toast.error(err.message || "Görüşü silmək mümkün olmadı.");
     } finally {
       setDeleting(false);
     }
@@ -295,19 +301,6 @@ function Meetings() {
           {loading ? "Yüklənir..." : "Yenilə"}
         </button>
       </div>
-
-      {notice && (
-        <div className="meetings-notice">
-          <span>{notice}</span>
-          <button
-            className="icon-btn"
-            onClick={() => setNotice("")}
-            title="Bağla"
-          >
-            ×
-          </button>
-        </div>
-      )}
 
       {error && (
         <div className="msg error meetings-error">

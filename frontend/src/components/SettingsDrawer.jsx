@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useGoogleLogin } from "@react-oauth/google";
+import { toast } from "react-toastify";
 import { FiLogOut, FiMoon, FiSettings, FiSun, FiX } from "react-icons/fi";
 import { useNavigate } from "../router";
 import {
@@ -31,6 +32,7 @@ function SettingsDrawer({
       onTokenReceived(tokenResponse.access_token);
       setError("");
       setLoading(false);
+      toast.success("Google Calendar qoşuldu.");
     },
     onError: () => {
       setError("Google Calendar bağlantısı alınmadı.");
@@ -72,6 +74,7 @@ function SettingsDrawer({
           onTokenReceived(calendarAccessToken);
           setError("");
           setLoading(false);
+          toast.success("Google Calendar qoşuldu.");
           return;
         }
       }
@@ -86,6 +89,7 @@ function SettingsDrawer({
   const handleCalendarDisconnect = () => {
     onCalendarDisconnect();
     setError("");
+    toast.info("Google Calendar bağlantısı kəsildi.");
   };
 
   const handleLogout = async () => {
@@ -96,6 +100,7 @@ function SettingsDrawer({
       onLoggedOut();
       setOpen(false);
       navigate("/");
+      toast.info("Çıxış edildi.");
     } catch (err) {
       setError(err.message);
     } finally {

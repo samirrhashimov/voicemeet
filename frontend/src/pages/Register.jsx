@@ -2,11 +2,13 @@ import { useState } from "react";
 import { FiCheck, FiMoon, FiSun } from "react-icons/fi";
 import { FcGoogle } from "react-icons/fc";
 import { Link, Navigate, useNavigate } from "../router";
+import { toast } from "react-toastify";
 import {
   registerWithEmail,
   loginWithGoogle,
   translateAuthError,
 } from "../firebase/authService";
+import { isValidEmail } from "../services/validation";
 import "./Auth.css";
 
 function Register({ firebaseUser, theme, onThemeChange, onTokenReceived }) {
@@ -28,6 +30,11 @@ function Register({ firebaseUser, theme, onThemeChange, onTokenReceived }) {
       return;
     }
 
+    if (!isValidEmail(email)) {
+      setError("E-poçt ünvanı düzgün formatda deyil.");
+      return;
+    }
+
     if (password.length < 6) {
       setError("Şifrə ən azı 6 simvol olmalıdır.");
       return;
@@ -36,6 +43,7 @@ function Register({ firebaseUser, theme, onThemeChange, onTokenReceived }) {
     setLoading(true);
     try {
       await registerWithEmail(name, email, password);
+      toast.success("Hesabın yaradıldı. Xoş gəldin!");
       navigate("/app");
     } catch (err) {
       setError(translateAuthError(err));
@@ -50,6 +58,7 @@ function Register({ firebaseUser, theme, onThemeChange, onTokenReceived }) {
     try {
       const { calendarAccessToken } = await loginWithGoogle();
       if (calendarAccessToken) onTokenReceived?.(calendarAccessToken);
+      toast.success("Hesabın yaradıldı. Xoş gəldin!");
       navigate("/app");
     } catch (err) {
       setError(translateAuthError(err));
