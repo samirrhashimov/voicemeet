@@ -1,10 +1,11 @@
 import { useState, useEffect } from "react";
 import Chat from "./components/Chat";
-import SettingsDrawer from "./components/SettingsDrawer";
+import AppHeader from "./components/AppHeader";
 import Landing from "./pages/Landing";
 import Login from "./pages/Login";
+import Meetings from "./pages/Meetings";
 import Register from "./pages/Register";
-import { Link, Navigate, Route, Router, Routes } from "./router";
+import { Navigate, Route, Router, Routes } from "./router";
 import "./App.css";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "./firebase/config";
@@ -71,26 +72,43 @@ function App() {
               <div className="app app-loading">Yüklənir...</div>
             ) : firebaseUser ? (
               <div className="app">
-                <header className="chat-header">
-                  <Link to="/" className="logo logo-link">
-                    VoiceMeet
-                  </Link>
-
-                  <div className="header-right">
-                    <SettingsDrawer
-                      firebaseUser={firebaseUser}
-                      isCalendarConnected={!!accessToken}
-                      onTokenReceived={setAccessToken}
-                      onCalendarDisconnect={() => setAccessToken(null)}
-                      onLoggedOut={() => setAccessToken(null)}
-                      theme={theme}
-                      onThemeChange={setTheme}
-                    />
-                  </div>
-                </header>
+                <AppHeader
+                  firebaseUser={firebaseUser}
+                  accessToken={accessToken}
+                  onTokenReceived={setAccessToken}
+                  onCalendarDisconnect={() => setAccessToken(null)}
+                  onLoggedOut={() => setAccessToken(null)}
+                  theme={theme}
+                  onThemeChange={setTheme}
+                />
 
                 <main className="chat-main">
                   <Chat accessToken={accessToken} />
+                </main>
+              </div>
+            ) : (
+              <Navigate to="/login" />
+            )
+          }
+        />
+        <Route
+          path="/meetings"
+          element={
+            authLoading ? (
+              <div className="app app-loading">Yüklənir...</div>
+            ) : firebaseUser ? (
+              <div className="app">
+                <AppHeader
+                  firebaseUser={firebaseUser}
+                  accessToken={accessToken}
+                  onTokenReceived={setAccessToken}
+                  onCalendarDisconnect={() => setAccessToken(null)}
+                  onLoggedOut={() => setAccessToken(null)}
+                  theme={theme}
+                  onThemeChange={setTheme}
+                />
+                <main className="chat-main">
+                  <Meetings />
                 </main>
               </div>
             ) : (

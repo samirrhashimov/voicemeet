@@ -3,8 +3,11 @@
 
 const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:3001";
 
-async function request(path, { method = "GET", body, idToken } = {}) {
-  const headers = { "Content-Type": "application/json" };
+async function request(
+  path,
+  { method = "GET", body, idToken, extraHeaders = {} } = {}
+) {
+  const headers = { "Content-Type": "application/json", ...extraHeaders };
 
   if (idToken) {
     headers.Authorization = `Bearer ${idToken}`;
@@ -55,3 +58,17 @@ export const createMeetingRemote = (
 
 export const getMeetingsRemote = (idToken) =>
   request("/api/meetings", { idToken });
+
+// Backend: PUT yalnız göndərilən sahələri dəyişir, DELETE 204 qaytarır.
+export const updateMeetingById = (id, fields, idToken) =>
+  request(`/api/meetings/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    body: fields,
+    idToken,
+  });
+
+export const deleteMeetingById = (id, idToken) =>
+  request(`/api/meetings/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    idToken,
+  });
