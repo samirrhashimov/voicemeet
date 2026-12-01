@@ -25,8 +25,12 @@ import {
 import {
   createChat,
   deriveTitle,
+  getMemoryStore,
   loadChatStore,
+  loadHistoryEnabled,
   saveChatStore,
+  saveHistoryEnabled,
+  setMemoryStore,
 } from "./src/services/chatHistory.js";
 
 // Sabit vaxt: Bakıda 29.11.2026 00:30.
@@ -298,6 +302,21 @@ check("chat.empty-roundtrip", loadChatStore(), {
   activeChatId: null,
   chats: [],
 });
+
+// 10. Keçmiş açarı + sessiya keşi
+memStore.delete("voicemeet-history");
+check("history.default-on", loadHistoryEnabled(), true);
+saveHistoryEnabled(false);
+check("history.roundtrip-off", loadHistoryEnabled(), false);
+saveHistoryEnabled(true);
+check("history.roundtrip-on", loadHistoryEnabled(), true);
+memStore.set("voicemeet-history", "xyz");
+check("history.corrupt-on", loadHistoryEnabled(), true);
+
+check("memory.empty", getMemoryStore(), null);
+const memState = { activeChatId: "c1", chats: [{ id: "c1" }] };
+setMemoryStore(memState);
+check("memory.roundtrip", getMemoryStore(), memState);
 
 if (failures > 0) {
   console.log(`${failures} test FAILED`);

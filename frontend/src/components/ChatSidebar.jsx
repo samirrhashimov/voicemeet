@@ -1,4 +1,4 @@
-import { FiMessageSquare, FiPlus, FiTrash2 } from "react-icons/fi";
+import { FiEyeOff, FiMessageSquare, FiPlus, FiTrash2 } from "react-icons/fi";
 import { deriveTitle } from "../services/chatHistory";
 import "./ChatSidebar.css";
 
@@ -11,6 +11,8 @@ function ChatSidebar({
   onNew,
   onDelete,
   onClose,
+  historyEnabled,
+  onEnableHistory,
 }) {
   const sorted = [...chats].sort(
     (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)
@@ -36,10 +38,25 @@ function ChatSidebar({
         </div>
 
         <div className="sidebar-list">
-          {sorted.length === 0 && (
-            <p className="sidebar-empty">Hələ söhbət yoxdur.</p>
-          )}
-          {sorted.map((chat) => (
+          {!historyEnabled ? (
+            <div className="history-off">
+              <FiEyeOff />
+              <p>Mesaj keçmişi bağlıdır.</p>
+              <button
+                type="button"
+                className="btn btn-ghost btn-block"
+                onClick={onEnableHistory}
+                disabled={disabled}
+              >
+                Keçmişi aç
+              </button>
+            </div>
+          ) : (
+            <>
+              {sorted.length === 0 && (
+                <p className="sidebar-empty">Hələ söhbət yoxdur.</p>
+              )}
+              {sorted.map((chat) => (
             <div
               key={chat.id}
               className={`sidebar-item${chat.id === activeChatId ? " active" : ""}`}
@@ -65,6 +82,8 @@ function ChatSidebar({
               </button>
             </div>
           ))}
+            </>
+          )}
         </div>
       </aside>
     </>

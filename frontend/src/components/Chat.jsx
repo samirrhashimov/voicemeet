@@ -5,8 +5,10 @@ import { Link } from "../router";
 import ChatSidebar from "./ChatSidebar";
 import {
   createChat,
+  getMemoryStore,
   loadChatStore,
   saveChatStore,
+  setMemoryStore,
 } from "../services/chatHistory";
 
 import {
@@ -67,10 +69,20 @@ function isListIntent(text) {
   return LIST_HINTS.some((hint) => normalized.includes(hint));
 }
 
-function Chat({ accessToken, sidebarOpen, onSidebarOpenChange }) {
+function Chat({
+  accessToken,
+  sidebarOpen,
+  onSidebarOpenChange,
+  historyEnabled,
+  onHistoryChange,
+}) {
   const [store, setStore] = useState(() => {
-    const loaded = loadChatStore();
-    if (loaded) return loaded;
+    const memory = getMemoryStore();
+    if (memory) return memory;
+    if (historyEnabled) {
+      const loaded = loadChatStore();
+      if (loaded) return loaded;
+    }
     const fresh = createChat();
     return { activeChatId: fresh.id, chats: [fresh] };
   });
@@ -113,10 +125,11 @@ function Chat({ accessToken, sidebarOpen, onSidebarOpenChange }) {
   const setPendingField = makeSetter("pendingField");
   const setSkipped = makeSetter("skipped");
 
-  // Hər dəyişiklikdə yadda saxla.
+  // Hər dəyişiklikdə yadda saxla (keçmiş bağlıdırsa yalnız sessiyaya).
   useEffect(() => {
-    saveChatStore(store);
-  }, [store]);
+    setMemoryStore(store);
+    if (historyEnabled) saveChatStore(store);
+  }, [store, historyEnabled]);
 
   const recognitionRef = useRef(null);
   const bottomRef = useRef(null);
@@ -178,6 +191,8 @@ function Chat({ accessToken, sidebarOpen, onSidebarOpenChange }) {
       onNew={startNewChat}
       onDelete={deleteChat}
       onClose={() => onSidebarOpenChange(false)}
+      historyEnabled={historyEnabled}
+      onEnableHistory={() => onHistoryChange(true)}
     />
   );
 

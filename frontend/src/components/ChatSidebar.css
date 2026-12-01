@@ -69,6 +69,30 @@
   text-align: center;
 }
 
+.history-off {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 24px 12px;
+  color: var(--text-soft);
+  font-size: 13.5px;
+}
+
+.history-off > svg {
+  font-size: 22px;
+  color: var(--faint);
+}
+
+.history-off p {
+  margin: 0;
+}
+
+.history-off .btn {
+  margin-top: 6px;
+}
+
 .sidebar-item {
   display: flex;
   align-items: center;

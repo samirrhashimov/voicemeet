@@ -20,6 +20,8 @@ function SettingsDrawer({
   onThemeChange,
   open,
   onOpenChange,
+  historyEnabled,
+  onHistoryChange,
 }) {
   const setOpen = onOpenChange;
   const [error, setError] = useState("");
@@ -150,6 +152,31 @@ function SettingsDrawer({
                       Qaranlıq
                     </button>
                   </div>
+                </section>
+
+                <section className="drawer-section">
+                  <h3>Məxfilik</h3>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={historyEnabled}
+                    aria-label="Mesaj keçmişi"
+                    className="switch-row"
+                    onClick={() => onHistoryChange(!historyEnabled)}
+                  >
+                    <span className="switch-text">
+                      <span className="switch-title">Mesaj keçmişi</span>
+                      <span className="hint">
+                        Söhbətlər bu cihazda saxlanılır.
+                      </span>
+                    </span>
+                    <span
+                      className={`switch${historyEnabled ? " on" : ""}`}
+                      aria-hidden="true"
+                    >
+                      <span className="switch-knob" />
+                    </span>
+                  </button>
                 </section>
 
                 <section className="drawer-section">

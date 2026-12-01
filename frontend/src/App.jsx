@@ -19,6 +19,10 @@ import {
   loadCalendarToken,
   saveCalendarToken,
 } from "./services/calendarToken";
+import {
+  loadHistoryEnabled,
+  saveHistoryEnabled,
+} from "./services/chatHistory";
 
 const CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.events";
 
@@ -100,6 +104,8 @@ function AppShell({
   onThemeChange,
   onMenuClick,
   sidebarOpen,
+  historyEnabled,
+  onHistoryChange,
   children,
 }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -143,6 +149,8 @@ function AppShell({
             onThemeChange={onThemeChange}
             open={drawerOpen}
             onOpenChange={setDrawerOpen}
+            historyEnabled={historyEnabled}
+            onHistoryChange={onHistoryChange}
           />
         </div>
       </header>
@@ -165,6 +173,14 @@ function App() {
       return true;
     }
   });
+  const [historyEnabled, setHistoryEnabled] = useState(() =>
+    loadHistoryEnabled()
+  );
+
+  const handleHistoryChange = (on) => {
+    setHistoryEnabled(on);
+    saveHistoryEnabled(on);
+  };
 
   const setSidebarOpen = (open) => {
     setSidebarOpenState(open);
@@ -198,6 +214,8 @@ function App() {
     onLoggedOut: handleTokenCleared,
     theme,
     onThemeChange: setTheme,
+    historyEnabled,
+    onHistoryChange: handleHistoryChange,
   };
 
   const guard = (page, shellExtra = {}) =>
@@ -265,6 +283,8 @@ function App() {
               accessToken={accessToken}
               sidebarOpen={sidebarOpen}
               onSidebarOpenChange={setSidebarOpen}
+              historyEnabled={historyEnabled}
+              onHistoryChange={handleHistoryChange}
             />,
             {
               onMenuClick: () => setSidebarOpen(!sidebarOpen),

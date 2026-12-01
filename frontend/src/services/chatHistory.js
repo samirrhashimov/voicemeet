@@ -98,6 +98,36 @@ export function saveChatStore(store) {
   }
 }
 
+// Sessiya keşləri: marşrut dəyişəndə (unmount) itməsin.
+let memoryStore = null;
+
+export function getMemoryStore() {
+  return memoryStore;
+}
+
+export function setMemoryStore(store) {
+  memoryStore = store;
+}
+
+const HISTORY_KEY = "voicemeet-history";
+
+export function loadHistoryEnabled() {
+  try {
+    return localStorage.getItem(HISTORY_KEY) !== "off";
+  } catch {
+    return true;
+  }
+}
+
+export function saveHistoryEnabled(on) {
+  try {
+    localStorage.setItem(HISTORY_KEY, on ? "on" : "off");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // Başlıq: ilk istifadəçi mesajı (yoxdursa "Yeni söhbət").
 export function deriveTitle(messages) {
   const first = (messages || []).find(
