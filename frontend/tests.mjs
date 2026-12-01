@@ -2,6 +2,8 @@ import {
   detectCorrections,
   detectExplicitSkips,
   detectSkippedField,
+  formatAzDate,
+  formatTimeRange,
   getMissingDetails,
   getMissingList,
   isBareSkip,
@@ -147,6 +149,14 @@ check(
   ["participant"]
 );
 check("fix.no-text", detectCorrections("", { time: "10:00" }), []);
+
+// 8. Tarix formatı
+check("date.az", formatAzDate("2026-12-03"), "3 dekabr, cümə axşamı");
+check("date.invalid", formatAzDate("sabah"), "sabah");
+check("date.unreal", formatAzDate("2026-02-31"), "2026-02-31");
+check("range.basic", formatTimeRange("10:30", 45), "10:30 - 11:15");
+check("range.midnight", formatTimeRange("23:50", 20), "23:50 - 00:10");
+check("range.invalid", formatTimeRange("x", 30), "x");
 
 // 6. Təqvim tokeni (node-da localStorage yoxdur — yaddaş stəbi)
 const memStore = new Map();

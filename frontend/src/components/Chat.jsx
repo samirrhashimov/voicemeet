@@ -6,6 +6,8 @@ import {
   detectCorrections,
   detectExplicitSkips,
   detectSkippedField,
+  formatAzDate,
+  formatTimeRange,
   getMissingList,
   isBareSkip,
   isCancelIntent,
@@ -511,7 +513,7 @@ function Chat({ accessToken }) {
     pushMessage({
       role: "assistant",
       kind: "text",
-      text: "Görüş yaratmaq ləğv edildi.",
+      text: "Görüş ləğv edildi.",
     });
     resetFlow();
   };
@@ -1000,47 +1002,57 @@ function ConfirmCard({
           )}
         </div>
 
-        <dl className="detail-grid">
-          <dt>Başlıq</dt>
-          <dd>{details.title || "Görüş"}</dd>
-          <dt>Tarix</dt>
-          <dd>{details.date}</dd>
-          <dt>Saat</dt>
-          <dd>
-            {details.time} ({details.duration} dəq)
-          </dd>
-          <dt>İştirakçı</dt>
-          <dd>{details.participant || "—"}</dd>
-          <dt>E-poçt</dt>
-          <dd>{details.email || "—"}</dd>
-          <dt>Məkan</dt>
-          <dd>{details.location || details.platform || "—"}</dd>
-        </dl>
+        <p className="confirm-title">{details.title || "Görüş"}</p>
+
+        <table className="confirm-table">
+          <tbody>
+            <tr>
+              <th scope="row">Tarix</th>
+              <td>{formatAzDate(details.date)}</td>
+            </tr>
+            <tr>
+              <th scope="row">Saat</th>
+              <td>{formatTimeRange(details.time, details.duration)}</td>
+            </tr>
+            {details.participant && (
+              <tr>
+                <th scope="row">İştirakçı</th>
+                <td>{details.participant}</td>
+              </tr>
+            )}
+            {details.email && (
+              <tr>
+                <th scope="row">E-poçt</th>
+                <td>{details.email}</td>
+              </tr>
+            )}
+            {(details.location || details.platform) && (
+              <tr>
+                <th scope="row">Məkan</th>
+                <td>{details.location || details.platform}</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
 
         {live ? (
-          <>
+          <div className="confirm-foot">
             {!accessToken && (
               <p className="hint">
                 Google bağlı deyil — yaratmaq üçün tənzimləmələrdən qoşulun.
               </p>
             )}
-            <div className="button-row">
-              <button
-                className="btn btn-primary"
-                onClick={() => onConfirm(false)}
-                disabled={isWorking}
-              >
-                {isWorking ? "Yaradılır..." : "Təsdiqlə"}
-              </button>
-              <button
-                className="btn btn-ghost"
-                onClick={onCancel}
-                disabled={isWorking}
-              >
-                Ləğv et
-              </button>
-            </div>
-          </>
+            <button
+              className="btn btn-primary btn-block"
+              onClick={() => onConfirm(false)}
+              disabled={isWorking}
+            >
+              {isWorking ? "Yaradılır..." : "Təsdiqlə"}
+            </button>
+            <button className="btn-text" onClick={onCancel} disabled={isWorking}>
+              Ləğv et
+            </button>
+          </div>
         ) : (
           <p className="hint">
             {status === "done"

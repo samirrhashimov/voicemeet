@@ -628,6 +628,63 @@ function guessLocation(raw, normalized, details) {
   return capitalize(trimmed);
 }
 
+const AZ_MONTHS = [
+  "yanvar",
+  "fevral",
+  "mart",
+  "aprel",
+  "may",
+  "iyun",
+  "iyul",
+  "avqust",
+  "sentyabr",
+  "oktyabr",
+  "noyabr",
+  "dekabr",
+];
+
+const AZ_WEEKDAYS = [
+  "bazar",
+  "bazar ertəsi",
+  "çərşənbə axşamı",
+  "çərşənbə",
+  "cümə axşamı",
+  "cümə",
+  "şənbə",
+];
+
+// "2026-12-03" → "3 dekabr, cümə axşamı". Yararsızdırsa olduğu kimi qaytarır.
+export function formatAzDate(iso) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
+
+  if (!match) return iso;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+
+  if (month < 1 || month > 12 || day < 1 || day > 31) return iso;
+
+  const date = new Date(year, month - 1, day);
+
+  if (date.getMonth() !== month - 1 || date.getDate() !== day) return iso;
+
+  return `${day} ${AZ_MONTHS[month - 1]}, ${AZ_WEEKDAYS[date.getDay()]}`;
+}
+
+// "10:30" + 45 → "10:30 - 11:15". Yararsızdırsa saat olduğu kimi qaytarır.
+export function formatTimeRange(time, duration) {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(time || ""));
+  const minutes = Number(duration);
+
+  if (!match || !Number.isFinite(minutes)) return time;
+
+  const end = Number(match[1]) * 60 + Number(match[2]) + minutes;
+  const pad = (value) => String(value).padStart(2, "0");
+
+  return `${time} - ${pad(Math.floor(end / 60) % 24)}:${pad(end % 60)}`;
+}
+
 // Tarix/saat/müddət cəhətdən yararsızdırsa xəta mətni, yoxsa null.
 export function getInvalidDetailsError(details) {
   const { date, time, duration } = details || {};
