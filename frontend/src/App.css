@@ -121,6 +121,12 @@
   z-index: 20;
 }
 
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .logo {
   font-size: 19px;
   font-weight: 750;

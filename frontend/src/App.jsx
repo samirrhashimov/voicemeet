@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { FiCalendar } from "react-icons/fi";
+import { LuPanelLeftClose, LuPanelLeftOpen } from "react-icons/lu";
 import { hasGrantedAllScopesGoogle, useGoogleLogin } from "@react-oauth/google";
 import Chat from "./components/Chat";
 import SettingsDrawer from "./components/SettingsDrawer";
@@ -97,6 +98,8 @@ function AppShell({
   onLoggedOut,
   theme,
   onThemeChange,
+  onMenuClick,
+  sidebarOpen,
   children,
 }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -104,9 +107,21 @@ function AppShell({
   return (
     <div className="app">
       <header className="chat-header">
-        <Link to="/" className="logo logo-link">
-          VoiceMeet
-        </Link>
+        <div className="header-left">
+          {onMenuClick && (
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={onMenuClick}
+              title={sidebarOpen ? "Bağla" : "Söhbətlər"}
+            >
+              {sidebarOpen ? <LuPanelLeftClose /> : <LuPanelLeftOpen />}
+            </button>
+          )}
+          <Link to="/" className="logo logo-link">
+            VoiceMeet
+          </Link>
+        </div>
 
         <div className="header-right">
           {!accessToken && (
@@ -142,6 +157,21 @@ function App() {
   const [authLoading, setAuthLoading] = useState(true);
   const { accessToken, handleTokenReceived, handleTokenCleared } =
     useCalendarConnection(firebaseUser);
+  const [sidebarOpen, setSidebarOpenState] = useState(() => {
+    if (typeof window !== "undefined" && window.innerWidth < 860) return false;
+    try {
+      return localStorage.getItem("voicemeet-sidebar") !== "closed";
+    } catch {
+      return true;
+    }
+  });
+
+  const setSidebarOpen = (open) => {
+    setSidebarOpenState(open);
+    try {
+      localStorage.setItem("voicemeet-sidebar", open ? "open" : "closed");
+    } catch {}
+  };
   const [theme, setTheme] = useState(
     () => localStorage.getItem("voicemeet-theme") || "light"
   );
@@ -170,14 +200,16 @@ function App() {
     onThemeChange: setTheme,
   };
 
-  const guard = (page) =>
+  const guard = (page, shellExtra = {}) =>
     authLoading ? (
       <div className="app app-loading" role="status">
         <span className="spinner" aria-hidden="true" />
         <span className="sr-only">Yüklənir...</span>
       </div>
     ) : firebaseUser ? (
-      <AppShell {...shellProps}>{page}</AppShell>
+      <AppShell {...shellProps} {...shellExtra}>
+        {page}
+      </AppShell>
     ) : (
       <Navigate to="/login" />
     );
@@ -226,7 +258,20 @@ function App() {
             />
           }
         />
-        <Route path="/app" element={guard(<Chat accessToken={accessToken} />)} />
+        <Route
+          path="/app"
+          element={guard(
+            <Chat
+              accessToken={accessToken}
+              sidebarOpen={sidebarOpen}
+              onSidebarOpenChange={setSidebarOpen}
+            />,
+            {
+              onMenuClick: () => setSidebarOpen(!sidebarOpen),
+              sidebarOpen,
+            }
+          )}
+        />
         <Route path="/meetings" element={guard(<Meetings />)} />
         <Route path="*" element={<Navigate to="/" />} />
       </Routes>

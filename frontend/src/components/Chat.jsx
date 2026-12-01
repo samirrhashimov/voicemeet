@@ -2,6 +2,12 @@ import { useState, useEffect, useRef } from "react";
 import { FiCalendar, FiCheck, FiCopy, FiMic, FiSend } from "react-icons/fi";
 import { toast } from "react-toastify";
 import { Link } from "../router";
+import ChatSidebar from "./ChatSidebar";
+import {
+  createChat,
+  loadChatStore,
+  saveChatStore,
+} from "../services/chatHistory";
 
 import {
   detectCorrections,
@@ -37,6 +43,16 @@ import { getMeetings, saveMeeting } from "../firebase/meetingService";
 let messageSeq = 0;
 const nextId = () => `msg-${Date.now()}-${messageSeq++}`;
 
+// Aktiv söhbət olmayanda oxumaq üçün boş görünüş (yazıda avtomatik yaranır).
+const EMPTY_CHAT_VIEW = {
+  id: null,
+  messages: [],
+  meetingDetails: null,
+  activeId: null,
+  pendingField: null,
+  skipped: [],
+};
+
 const LIST_HINTS = [
   "görüşlərim",
   "görüşləri",
@@ -51,20 +67,119 @@ function isListIntent(text) {
   return LIST_HINTS.some((hint) => normalized.includes(hint));
 }
 
-function Chat({ accessToken }) {
-  const [messages, setMessages] = useState([]);
+function Chat({ accessToken, sidebarOpen, onSidebarOpenChange }) {
+  const [store, setStore] = useState(() => {
+    const loaded = loadChatStore();
+    if (loaded) return loaded;
+    const fresh = createChat();
+    return { activeChatId: fresh.id, chats: [fresh] };
+  });
   const [input, setInput] = useState("");
   const [isListening, setIsListening] = useState(false);
   const [isWorking, setIsWorking] = useState(false);
 
-  const [meetingDetails, setMeetingDetails] = useState(null);
-  const [activeId, setActiveId] = useState(null);
-  const [pendingField, setPendingField] = useState(null);
-  const [skipped, setSkipped] = useState([]);
+  const chat =
+    store.chats.find((entry) => entry.id === store.activeChatId) ??
+    EMPTY_CHAT_VIEW;
+  const messages = chat.messages;
+  const meetingDetails = chat.meetingDetails;
+  const activeId = chat.activeId;
+  const pendingField = chat.pendingField;
+  const skipped = chat.skipped;
+
+  const makeSetter = (key) => (updater) =>
+    setStore((prev) => {
+      // Aktiv söhbət yoxdursa ilk yazıda gizlicə yaranır.
+      let { activeChatId, chats } = prev;
+      if (!chats.some((entry) => entry.id === activeChatId)) {
+        const fresh = createChat();
+        activeChatId = fresh.id;
+        chats = [fresh, ...chats];
+      }
+      return {
+        activeChatId,
+        chats: chats.map((entry) => {
+          if (entry.id !== activeChatId) return entry;
+          const value =
+            typeof updater === "function" ? updater(entry[key]) : updater;
+          return { ...entry, [key]: value, updatedAt: Date.now() };
+        }),
+      };
+    });
+
+  const setMessages = makeSetter("messages");
+  const setMeetingDetails = makeSetter("meetingDetails");
+  const setActiveId = makeSetter("activeId");
+  const setPendingField = makeSetter("pendingField");
+  const setSkipped = makeSetter("skipped");
+
+  // Hər dəyişiklikdə yadda saxla.
+  useEffect(() => {
+    saveChatStore(store);
+  }, [store]);
 
   const recognitionRef = useRef(null);
   const bottomRef = useRef(null);
   const inputRef = useRef(null);
+
+  const startNewChat = () => {
+    // Boş söhbət varsa yenisini açma, ona keç.
+    const empty = store.chats.find((entry) => entry.messages.length === 0);
+    if (empty) {
+      switchChat(empty.id);
+      return;
+    }
+    const fresh = createChat();
+    setStore((prev) => ({
+      activeChatId: fresh.id,
+      chats: [fresh, ...prev.chats],
+    }));
+    setInput("");
+  };
+
+  const switchChat = (id) => {
+    if (id === store.activeChatId) return;
+    if (isListening && recognitionRef.current) {
+      recognitionRef.current.stop();
+      setIsListening(false);
+    }
+    setInput("");
+    setStore((prev) => ({ ...prev, activeChatId: id }));
+    if (typeof window !== "undefined" && window.innerWidth < 860) {
+      onSidebarOpenChange(false);
+    }
+  };
+
+  const deleteChat = (id) => {
+    setStore((prev) => {
+      const rest = prev.chats.filter((entry) => entry.id !== id);
+      let activeChatId = prev.activeChatId;
+      if (!rest.some((entry) => entry.id === activeChatId)) {
+        activeChatId =
+          rest.reduce(
+            (best, entry) =>
+              !best || entry.updatedAt > best.updatedAt ? entry : best,
+            null
+          )?.id ?? null;
+      }
+      return { activeChatId, chats: rest };
+    });
+    setInput("");
+    toast.info("Söhbət silindi.");
+  };
+
+  const sidebar = (
+    <ChatSidebar
+      chats={store.chats}
+      activeChatId={chat.id}
+      disabled={isWorking}
+      open={sidebarOpen}
+      onSelect={switchChat}
+      onNew={startNewChat}
+      onDelete={deleteChat}
+      onClose={() => onSidebarOpenChange(false)}
+    />
+  );
 
   const pushMessage = (message) =>
     setMessages((prev) => [...prev, { id: nextId(), ...message }]);
@@ -751,45 +866,51 @@ function Chat({ accessToken }) {
   // Hələ mesaj yoxdursa: qarşılama + ekranın ortasında chatbox
   if (isEmpty) {
     return (
-      <div className="chat-container">
-        <div className="chat-empty">
-          <div className="hero-top">
-            <h1>Görüşlər indi çox asan.</h1>
-            <p>Yaratmaq istədiyiniz görüşü deyin, qalanını mən həll edim.</p>
+      <div className="chat-layout">
+        {sidebar}
+        <div className="chat-container">
+          <div className="chat-empty">
+            <div className="hero-top">
+              <h1>Görüşlər indi çox asan.</h1>
+              <p>Yaratmaq istədiyiniz görüşü deyin, qalanını mən həll edim.</p>
+            </div>
+            <div className="composer-wrap">{renderComposer()}</div>
           </div>
-          <div className="composer-wrap">{renderComposer()}</div>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="chat-container">
-      <div className="messages">
-        {messages.map((message, index) => (
-          <ChatMessage
-            key={message.id}
-            message={message}
-            accessToken={accessToken}
-            isWorking={isWorking}
-            isLatest={index === messages.length - 1}
-            onConfirm={confirmMeeting}
-            onCancel={cancelMeeting}
-          />
-        ))}
+    <div className="chat-layout">
+      {sidebar}
+      <div className="chat-container">
+        <div className="messages">
+          {messages.map((message, index) => (
+            <ChatMessage
+              key={message.id}
+              message={message}
+              accessToken={accessToken}
+              isWorking={isWorking}
+              isLatest={index === messages.length - 1}
+              onConfirm={confirmMeeting}
+              onCancel={cancelMeeting}
+            />
+          ))}
 
-        {isWorking && (
-          <div className="msg assistant typing">
-            <span></span>
-            <span></span>
-            <span></span>
-          </div>
-        )}
+          {isWorking && (
+            <div className="msg assistant typing">
+              <span></span>
+              <span></span>
+              <span></span>
+            </div>
+          )}
 
-        <div ref={bottomRef}></div>
+          <div ref={bottomRef}></div>
+        </div>
+
+        <div className="composer-wrap composer-drop">{renderComposer()}</div>
       </div>
-
-      <div className="composer-wrap composer-drop">{renderComposer()}</div>
     </div>
   );
 }

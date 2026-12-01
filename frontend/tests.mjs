@@ -22,6 +22,12 @@ import {
   isValidEmail,
   validateMeetingForm,
 } from "./src/services/validation.js";
+import {
+  createChat,
+  deriveTitle,
+  loadChatStore,
+  saveChatStore,
+} from "./src/services/chatHistory.js";
 
 // Sabit vaxt: Bakıda 29.11.2026 00:30.
 const NOW = new Date("2026-11-28T20:30:00Z");
@@ -230,6 +236,68 @@ check(
   validateMeetingForm({ ...goodForm, title: "x".repeat(121) }),
   "Başlıq ən çox 120 simvol ola bilər."
 );
+
+// 9. Söhbət tarixçəsi (localStorage stəbi yuxarıda qurulub)
+const chatA = createChat();
+check("chat.shape", Array.isArray(chatA.messages) && chatA.skipped.length, 0);
+check(
+  "chat.title-empty",
+  deriveTitle(chatA.messages),
+  "Yeni söhbət"
+);
+check(
+  "chat.title-first-user",
+  deriveTitle([
+    { role: "assistant", kind: "text", text: "Salam" },
+    { role: "user", kind: "text", text: "Sabah görüş təyin et" },
+  ]),
+  "Sabah görüş təyin et"
+);
+check(
+  "chat.title-truncated",
+  deriveTitle([{ role: "user", kind: "text", text: "x".repeat(50) }]).length,
+  37
+);
+
+const withTimestamp = createChat();
+withTimestamp.messages = [
+  { id: "m1", role: "assistant", kind: "meetings", meetings: [{ id: "g1", createdAt: { toMillis: () => 1700000000000 } }] },
+];
+check(
+  "chat.save-load",
+  (() => {
+    saveChatStore({ activeChatId: withTimestamp.id, chats: [withTimestamp] });
+    const loaded = loadChatStore();
+    return loaded.chats[0].messages[0].meetings[0].createdAt;
+  })(),
+  1700000000000
+);
+
+const staleActive = createChat();
+check(
+  "chat.stale-active-fallback",
+  (() => {
+    saveChatStore({ activeChatId: "yoxdur", chats: [staleActive] });
+    return loadChatStore().activeChatId;
+  })(),
+  staleActive.id
+);
+
+memStore.set("voicemeet-chats-v1", "{sinmis");
+check("chat.corrupt", loadChatStore(), null);
+
+const many = Array.from({ length: 55 }, (_, index) => ({
+  ...createChat(),
+  updatedAt: index,
+}));
+saveChatStore({ activeChatId: many[0].id, chats: many });
+check("chat.cap", loadChatStore().chats.length, 50);
+
+saveChatStore({ activeChatId: null, chats: [] });
+check("chat.empty-roundtrip", loadChatStore(), {
+  activeChatId: null,
+  chats: [],
+});
 
 if (failures > 0) {
   console.log(`${failures} test FAILED`);
