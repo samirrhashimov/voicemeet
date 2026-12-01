@@ -23,19 +23,77 @@
   margin-top: 4px;
 }
 
-.meetings-error {
-  margin-top: 14px;
-  max-width: 100%;
+.meetings-empty {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 36px 24px;
+  gap: 10px;
 }
 
-.meetings-retry {
-  background: none;
-  border: none;
-  padding: 0;
-  font: inherit;
-  color: inherit;
-  text-decoration: underline;
-  cursor: pointer;
+.meetings-empty h3 {
+  margin-bottom: 0;
+}
+
+.meetings-empty p {
+  margin-top: 0;
+}
+
+.meetings-error-card {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.meetings-error-card p {
+  margin-top: 0;
+  font-size: 14px;
+  color: var(--text-soft);
+}
+
+.skel-line {
+  display: block;
+  height: 12px;
+}
+
+.skel-w80 {
+  width: 80%;
+}
+
+.skel-w60 {
+  width: 60%;
+}
+
+.skel-w40 {
+  width: 40%;
+}
+
+.meeting-item .skel-line {
+  margin-top: 8px;
+}
+
+.meeting-item .skel-line:first-child {
+  margin-top: 0;
+  height: 14px;
+}
+
+.card > .skel-line {
+  margin-top: 12px;
+}
+
+.card > .skel-line:first-child {
+  margin-top: 4px;
+  height: 16px;
+}
+
+.skel-title {
+  width: 140px;
+  height: 13px;
+  margin: 4px 0 12px;
 }
 
 .meetings-layout {

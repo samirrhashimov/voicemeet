@@ -172,7 +172,10 @@ function App() {
 
   const guard = (page) =>
     authLoading ? (
-      <div className="app app-loading">Yüklənir...</div>
+      <div className="app app-loading" role="status">
+        <span className="spinner" aria-hidden="true" />
+        <span className="sr-only">Yüklənir...</span>
+      </div>
     ) : firebaseUser ? (
       <AppShell {...shellProps}>{page}</AppShell>
     ) : (

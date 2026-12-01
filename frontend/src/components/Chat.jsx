@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { FiCalendar, FiCheck, FiMic, FiSend } from "react-icons/fi";
+import { FiCalendar, FiCheck, FiCopy, FiMic, FiSend } from "react-icons/fi";
 import { Link } from "../router";
 
 import {
@@ -409,7 +409,8 @@ function Chat({ accessToken }) {
     }
   };
 
-  // Təsdiq mərhələsində yazılan mətn: "bəli" təsdiqləyir, dəyər düzəlişdir.
+  // Təsdiq mərhələsində yazılan mətn: "bəli" təsdiqləyir,
+  // başqa hər şey düzəliş sayılır və yeni təsdiq kartı çıxır.
   const submitCorrection = async (text) => {
     if (isConfirmIntent(text)) {
       await confirmMeeting(false);
@@ -419,31 +420,40 @@ function Chat({ accessToken }) {
     setIsWorking(true);
 
     try {
-      const fields = detectCorrections(text, meetingDetails);
+      // "olsun" düzəliş bildirir, dəyərin özü deyil.
+      const clean =
+        text.replace(/\bolsun\b/gi, " ").replace(/\s+/g, " ").trim() || text;
 
-      if (fields.length === 0) {
-        pushMessage({
-          role: "assistant",
-          kind: "text",
-          text: "Başa düşmədim. Düzəliş yazın (məs: «saat 5 olsun»), təsdiq üçün «bəli», yenidən başlamaq üçün «ləğv et».",
-        });
-        return;
-      }
-
+      // Mətndə deyilən sahələri tapıb köhnə dəyərləri təmizləyirik.
+      const stated = updateMeetingDetails(
+        {
+          title: null,
+          date: null,
+          time: null,
+          duration: null,
+          participant: null,
+          email: null,
+          platform: null,
+          location: null,
+        },
+        clean
+      );
       const cleared = { ...meetingDetails };
-      for (const field of fields) cleared[field] = null;
+      for (const [key, value] of Object.entries(stated)) {
+        if (value !== null && value !== undefined) cleared[key] = null;
+      }
 
       let updated;
 
       try {
-        ({ details: updated } = await updateMeetingRemote(cleared, text));
+        ({ details: updated } = await updateMeetingRemote(cleared, clean));
       } catch (err) {
         if (!isBackendUnreachable(err)) {
           pushMessage({ role: "assistant", kind: "error", text: err.message });
           return;
         }
 
-        updated = updateMeetingDetails(cleared, text);
+        updated = updateMeetingDetails(cleared, clean);
       }
 
       updated = enforcePlaceExclusivity(cleared, updated);
@@ -778,6 +788,99 @@ function Chat({ accessToken }) {
   );
 }
 
+async function copyToClipboard(text) {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.style.position = "fixed";
+  area.style.opacity = "0";
+  document.body.appendChild(area);
+  area.select();
+  document.execCommand("copy");
+  document.body.removeChild(area);
+}
+
+function messageToText(message) {
+  if (message.text) return message.text;
+
+  if (message.kind === "confirm" && message.details) {
+    const d = message.details;
+    return [
+      "Görüş təsdiqi",
+      `Başlıq: ${d.title || "Görüş"}`,
+      `Tarix: ${d.date}, ${d.time} (${d.duration} dəq)`,
+      `İştirakçı: ${d.participant || "—"}`,
+      `E-poçt: ${d.email || "—"}`,
+      `Məkan: ${d.location || d.platform || "—"}`,
+    ].join("\n");
+  }
+
+  if (message.kind === "result" && message.event) {
+    const d = message.details || {};
+    const lines = [message.event.summary || "Görüş"];
+    if (d.date) {
+      lines.push(`Tarix: ${d.date}, ${d.time} (${d.duration} dəq)`);
+    }
+    if (d.participant) {
+      lines.push(`İştirakçı: ${d.participant}${d.email ? ` (${d.email})` : ""}`);
+    }
+    if (d.location || d.platform) {
+      lines.push(`Məkan: ${d.location || d.platform}`);
+    }
+    if (message.event.hangoutLink) {
+      lines.push(`Qoşul: ${message.event.hangoutLink}`);
+    }
+    if (message.event.htmlLink) {
+      lines.push(`Təqvim: ${message.event.htmlLink}`);
+    }
+    return lines.join("\n");
+  }
+
+  if (message.kind === "meetings" && message.meetings) {
+    return message.meetings
+      .map(
+        (m) =>
+          `• ${m.title || "Görüş"} — ${m.date}, ${m.time}${m.duration ? ` (${m.duration} dəq)` : ""}`
+      )
+      .join("\n");
+  }
+
+  return "";
+}
+
+function CopyButton({ text }) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef(null);
+
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const handleCopy = async () => {
+    try {
+      await copyToClipboard(text);
+    } catch {
+      return;
+    }
+    setCopied(true);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setCopied(false), 1500);
+  };
+
+  return (
+    <button
+      type="button"
+      className={`msg-copy${copied ? " copied" : ""}`}
+      onClick={handleCopy}
+      title={copied ? "Kopyalandı" : "Kopyala"}
+    >
+      {copied ? <FiCheck /> : <FiCopy />}
+    </button>
+  );
+}
+
 function ChatMessage({
   message,
   accessToken,
@@ -787,7 +890,14 @@ function ChatMessage({
   onCancel,
 }) {
   if (message.role === "user") {
-    return <div className="msg user">{message.text}</div>;
+    return (
+      <div className="msg user">
+        <div className="user-bubble">{message.text}</div>
+        <div className="msg-actions user-actions">
+          <CopyButton text={message.text} />
+        </div>
+      </div>
+    );
   }
 
   if (message.kind === "error") {
@@ -798,45 +908,67 @@ function ChatMessage({
     return (
       <div className="msg assistant">
         <p>{message.text}</p>
-        {message.stoppable && isLatest && (
-          <button
-            type="button"
-            className="stop-link"
-            onClick={onCancel}
-            disabled={isWorking}
-          >
-            Ləğv et
-          </button>
-        )}
+        <div className="msg-actions">
+          <CopyButton text={message.text} />
+          {message.stoppable && isLatest && (
+            <button
+              type="button"
+              className="stop-link"
+              onClick={onCancel}
+              disabled={isWorking}
+            >
+              Ləğv et
+            </button>
+          )}
+        </div>
       </div>
     );
   }
 
   if (message.kind === "confirm") {
     return (
-      <ConfirmCard
-        details={message.details}
-        status={message.status}
-        accessToken={accessToken}
-        isWorking={isWorking}
-        onConfirm={onConfirm}
-        onCancel={onCancel}
-      />
+      <div className="msg assistant">
+        <ConfirmCard
+          details={message.details}
+          status={message.status}
+          accessToken={accessToken}
+          isWorking={isWorking}
+          onConfirm={onConfirm}
+          onCancel={onCancel}
+        />
+        <div className="msg-actions">
+          <CopyButton text={messageToText(message)} />
+        </div>
+      </div>
     );
   }
 
   if (message.kind === "result") {
     return (
-      <ResultCard
-        event={message.event}
-        meta={message.meta}
-        details={message.details}
-      />
+      <div className="msg assistant">
+        <ResultCard
+          event={message.event}
+          meta={message.meta}
+          details={message.details}
+        />
+        <div className="msg-actions">
+          <CopyButton text={messageToText(message)} />
+        </div>
+      </div>
     );
   }
 
   if (message.kind === "meetings") {
-    return <MeetingsCard meetings={message.meetings} />;
+    return (
+      <div className="msg assistant">
+        <MeetingsCard meetings={message.meetings} />
+        {message.meetings?.length > 0 && (
+          <div className="msg-actions">
+            <CopyButton text={messageToText(message)} />
+          </div>
+        )}
+      </div>
+    );
   }
 
   return null;

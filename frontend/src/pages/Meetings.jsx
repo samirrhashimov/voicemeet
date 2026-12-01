@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "react-toastify";
+import { FiAlertTriangle, FiCalendar } from "react-icons/fi";
+import { Link } from "../router";
 import { validateMeetingForm } from "../services/validation";
 import {
   deleteMeetingRemote,
@@ -285,12 +287,8 @@ function Meetings() {
       <div className="meetings-head">
         <div>
           <h1>Görüşlərim</h1>
-          {!loading && !error && (
-            <p>
-              {meetings.length === 0
-                ? "Hələ görüş yoxdur."
-                : `${meetings.length} görüş`}
-            </p>
+          {!loading && !error && meetings.length > 0 && (
+            <p>{meetings.length} görüş</p>
           )}
         </div>
         <button
@@ -302,16 +300,15 @@ function Meetings() {
         </button>
       </div>
 
-      {error && (
-        <div className="msg error meetings-error">
-          {error}{" "}
-          <button className="meetings-retry" onClick={loadList}>
-            Yenidən cəhd et
-          </button>
-        </div>
+      {loading && <MeetingsSkeleton />}
+
+      {!loading && error && (
+        <ErrorBlock message={error} onRetry={loadList} />
       )}
 
-      {!loading && !error && (
+      {!loading && !error && meetings.length === 0 && <MeetingsEmpty />}
+
+      {!loading && !error && meetings.length > 0 && (
         <div className="meetings-layout">
           <div>
             <p className="meetings-group-title">Yaxınlaşan görüşlər</p>
@@ -348,14 +345,13 @@ function Meetings() {
           </div>
 
           <div>
-            {detailLoading && (
-              <div className="card">
-                <p className="hint">Yüklənir...</p>
-              </div>
-            )}
+            {detailLoading && <DetailSkeleton />}
 
             {!detailLoading && detailError && (
-              <div className="msg error">{detailError}</div>
+              <ErrorBlock
+                message={detailError}
+                onRetry={() => openDetail(selectedId)}
+              />
             )}
 
             {!detailLoading && !detailError && !detail && (
@@ -395,6 +391,73 @@ function Meetings() {
             )}
           </div>
         </div>
+      )}
+    </div>
+  );
+}
+
+function MeetingsSkeleton() {
+  return (
+    <>
+      <span className="sr-only" role="status">
+        Görüşlər yüklənir...
+      </span>
+      <div className="meetings-layout" aria-hidden="true">
+        <div>
+          <div className="skeleton skel-title" />
+          <div className="meeting-list">
+            {[0, 1, 2].map((index) => (
+              <div key={index} className="meeting-item">
+                <span className="skeleton skel-line skel-w80" />
+                <span className="skeleton skel-line skel-w60" />
+                <span className="skeleton skel-line skel-w40" />
+              </div>
+            ))}
+          </div>
+        </div>
+        <DetailSkeleton />
+      </div>
+    </>
+  );
+}
+
+function DetailSkeleton() {
+  return (
+    <div className="card" aria-hidden="true">
+      <div className="skeleton skel-line skel-w40" />
+      <div className="skeleton skel-line" />
+      <div className="skeleton skel-line skel-w80" />
+      <div className="skeleton skel-line skel-w60" />
+    </div>
+  );
+}
+
+function MeetingsEmpty() {
+  return (
+    <div className="card meetings-empty">
+      <span className="card-icon">
+        <FiCalendar />
+      </span>
+      <h3>Hələ görüş yoxdur</h3>
+      <p className="hint">İlk görüşünü səslə yarat — bir dəqiqə çəkir.</p>
+      <Link to="/app" className="btn btn-primary">
+        Görüş yarat
+      </Link>
+    </div>
+  );
+}
+
+function ErrorBlock({ message, onRetry }) {
+  return (
+    <div className="card meetings-error-card">
+      <span className="card-icon danger">
+        <FiAlertTriangle />
+      </span>
+      <p>{message}</p>
+      {onRetry && (
+        <button className="btn btn-ghost" onClick={onRetry}>
+          Yenidən cəhd et
+        </button>
       )}
     </div>
   );
