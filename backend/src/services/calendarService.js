@@ -54,7 +54,7 @@ export function buildCalendarEventBody(details) {
 
   const event = {
     summary: details.title || "Görüş",
-    description: "VoiceMeet AI vasitəsilə yaradılıb.",
+    description: "VoiceMeet ilə yaradılıb.",
     start: {
       dateTime: startDate.toISOString(),
       timeZone: "Asia/Baku",
@@ -131,7 +131,7 @@ export function buildDemoEvent(details) {
   const event = {
     id: `demo-${stamp}-${code}`,
     summary: details.title || "Görüş",
-    description: "VoiceMeet AI DEMO simulyasiyası.",
+    description: "VoiceMeet DEMO simulyasiyası.",
     start: {
       dateTime: startDate.toISOString(),
       timeZone: "Asia/Baku",

@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { FiCalendar, FiCheck, FiCopy, FiMic, FiSend } from "react-icons/fi";
+import { toast } from "react-toastify";
 import { Link } from "../router";
 
 import {
@@ -531,6 +532,9 @@ function Chat({ accessToken }) {
       meta: { ...meta, demo },
       details,
     });
+    if (!meta.stored && meta.storeWarning) {
+      toast.error(meta.storeWarning);
+    }
     resetFlow();
   };
 
@@ -911,7 +915,6 @@ function ChatMessage({
       <div className="msg assistant">
         <p>{message.text}</p>
         <div className="msg-actions">
-          <CopyButton text={message.text} />
           {message.stoppable && isLatest && (
             <button
               type="button"
@@ -922,6 +925,7 @@ function ChatMessage({
               Ləğv et
             </button>
           )}
+          <CopyButton text={message.text} />
         </div>
       </div>
     );
@@ -1084,84 +1088,82 @@ function ResultCard({ event, meta, details }) {
           <p className="demo-badge">DEMO SİMULYASİYA — real tədbir yaradılmadı</p>
         )}
 
-        <p>
-          <strong>{event.summary}</strong>
-        </p>
+        <p className="confirm-title">{event.summary}</p>
 
-        <dl className="detail-grid">
-          {details && (
-            <>
-              <dt>Tarix</dt>
-              <dd>
-                {details.date}, {details.time} ({details.duration} dəq,
-                Asia/Baku)
-              </dd>
-              <dt>İştirakçı</dt>
-              <dd>
-                {details.participant} ({details.email})
-              </dd>
-              <dt>Məkan</dt>
-              <dd>{details.location || details.platform}</dd>
-            </>
-          )}
-          <dt>Tədbir ID</dt>
-          <dd>
-            <span className="mono">{event.id}</span>
-          </dd>
-          {event.hangoutLink && (
-            <>
-              <dt>Qoşul</dt>
-              <dd>
-                <a
-                  href={event.hangoutLink}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Görüşə qoşul
-                </a>
-              </dd>
-            </>
-          )}
-          {details?.location && !event.hangoutLink && (
-            <>
-              <dt>Qoşul</dt>
-              <dd>Fiziki görüş — onlayn link yoxdur.</dd>
-            </>
-          )}
-          {event.htmlLink && (
-            <>
-              <dt>Təqvim</dt>
-              <dd>
-                <a
-                  href={event.htmlLink}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Google Calendar-da aç
-                </a>
-              </dd>
-            </>
-          )}
-          {meta?.demo && !event.htmlLink && (
-            <>
-              <dt>Təqvim</dt>
-              <dd>Demo rejimdə yoxdur.</dd>
-            </>
-          )}
-        </dl>
+        <table className="confirm-table">
+          <tbody>
+            {details && (
+              <>
+                <tr>
+                  <th scope="row">Tarix</th>
+                  <td>{formatAzDate(details.date)}</td>
+                </tr>
+                <tr>
+                  <th scope="row">Saat</th>
+                  <td>{formatTimeRange(details.time, details.duration)}</td>
+                </tr>
+                {details.participant && (
+                  <tr>
+                    <th scope="row">İştirakçı</th>
+                    <td>
+                      {details.participant}
+                      {details.email ? ` (${details.email})` : ""}
+                    </td>
+                  </tr>
+                )}
+                {!details.participant && details.email && (
+                  <tr>
+                    <th scope="row">E-poçt</th>
+                    <td>{details.email}</td>
+                  </tr>
+                )}
+                {(details.location || details.platform) && (
+                  <tr>
+                    <th scope="row">Məkan</th>
+                    <td>{details.location || details.platform}</td>
+                  </tr>
+                )}
+              </>
+            )}
+            {event.hangoutLink && (
+              <tr>
+                <th scope="row">Qoşul</th>
+                <td>
+                  <a
+                    href={event.hangoutLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Görüşə qoşul
+                  </a>
+                </td>
+              </tr>
+            )}
+            {event.htmlLink && (
+              <tr>
+                <th scope="row">Təqvim</th>
+                <td>
+                  <a
+                    href={event.htmlLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Google Calendar-da aç
+                  </a>
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
 
+        {details?.location && !event.hangoutLink && (
+          <p className="hint">Fiziki görüş — onlayn link yoxdur.</p>
+        )}
         {!event.hangoutLink && !details?.location && (
-          <p>Google Meet linki hələ yaradılır və ya mövcud deyil.</p>
+          <p className="hint">Google Meet linki hələ yaradılır və ya mövcud deyil.</p>
         )}
-
-        {meta?.stored && (
-          <p>
-            Status: Calendar ✓, Firestore ✓ (ID: {meta.meetingId})
-          </p>
-        )}
-
-        {!meta?.stored && meta?.storeWarning && (
-          <p>Status: Calendar ✓, Firestore ✗ — {meta.storeWarning}</p>
+        {meta?.demo && !event.htmlLink && (
+          <p className="hint">Təqvim linki demo rejimdə yoxdur.</p>
         )}
       </div>
     </div>
