@@ -689,6 +689,13 @@
   vertical-align: middle;
 }
 
+/* ".meeting-item span" (0,1,1) pill-i bloka çevirib tam enə uzadırdı. */
+.meeting-item strong .status-pill {
+  display: inline-block;
+  font-size: 10px;
+  margin-top: 0;
+}
+
 .status-pill.created {
   background: var(--success-bg);
   color: var(--success-text);
