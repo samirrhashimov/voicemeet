@@ -19,6 +19,12 @@ import {
   saveCalendarToken,
 } from "./src/services/calendarToken.js";
 import {
+  buildCalendarPatch,
+  hasRealCalendarEvent,
+  syncCalendarDelete,
+  syncCalendarUpdate,
+} from "./src/services/calendarSync.js";
+import {
   isValidEmail,
   validateMeetingForm,
 } from "./src/services/validation.js";
@@ -317,6 +323,85 @@ check("memory.empty", getMemoryStore(), null);
 const memState = { activeChatId: "c1", chats: [{ id: "c1" }] };
 setMemoryStore(memState);
 check("memory.roundtrip", getMemoryStore(), memState);
+
+// Calendar sinxronizasiyası (fetch əvəzinə saxta cavablarla)
+const realMeeting = {
+  id: "m1",
+  title: "Aysel ilə görüş",
+  date: "2099-01-01",
+  time: "15:00",
+  duration: 60,
+  email: null,
+  platform: null,
+  location: "Ofis",
+  status: "created",
+  calendarEventId: "evt123",
+};
+const fakeFetch = (status, calls) => async (url, init) => {
+  calls.push({ url, init });
+  return { ok: status >= 200 && status < 300, status, json: async () => ({}) };
+};
+
+check("sync.real-event", hasRealCalendarEvent(realMeeting), true);
+check("sync.demo-status-skipped", hasRealCalendarEvent({ ...realMeeting, status: "demo" }), false);
+check("sync.demo-id-skipped", hasRealCalendarEvent({ ...realMeeting, calendarEventId: "demo-x" }), false);
+check("sync.no-event-id", hasRealCalendarEvent({ ...realMeeting, calendarEventId: null }), false);
+
+const patchTime = buildCalendarPatch(realMeeting, { time: "16:00" });
+check("sync.patch-start", patchTime.start.dateTime, "2099-01-01T12:00:00.000Z");
+check("sync.patch-end", patchTime.end.dateTime, "2099-01-01T13:00:00.000Z");
+check("sync.patch-only-time", Object.keys(patchTime), ["start", "end"]);
+check("sync.patch-title", buildCalendarPatch(realMeeting, { title: "Yeni" }).summary, "Yeni");
+check(
+  "sync.patch-meet-conference",
+  Boolean(buildCalendarPatch(realMeeting, { platform: "Google Meet", location: null }).conferenceData),
+  true
+);
+
+{
+  const calls = [];
+  const r = await syncCalendarUpdate(realMeeting, { time: "16:00" }, { token: "tok", fetchImpl: fakeFetch(200, calls) });
+  check("sync.update-ok", r.status, "ok");
+  check("sync.update-method", calls[0].init.method, "PATCH");
+  check("sync.update-auth", calls[0].init.headers.Authorization, "Bearer tok");
+  check("sync.update-url", calls[0].url.includes("/events/evt123?"), true);
+}
+{
+  const calls = [];
+  const r = await syncCalendarUpdate(realMeeting, { time: "16:00" }, { token: null, fetchImpl: fakeFetch(200, calls) });
+  check("sync.update-no-token", r.status, "no-token");
+  check("sync.update-no-token-no-call", calls.length, 0);
+}
+{
+  const calls = [];
+  const r = await syncCalendarUpdate(realMeeting, { participant: "Elvin" }, { token: "tok", fetchImpl: fakeFetch(200, calls) });
+  check("sync.update-non-calendar-field", r.status, "skipped");
+  check("sync.update-non-calendar-no-call", calls.length, 0);
+}
+{
+  const calls = [];
+  const r = await syncCalendarUpdate({ ...realMeeting, status: "demo" }, { time: "16:00" }, { token: "tok", fetchImpl: fakeFetch(200, calls) });
+  check("sync.update-demo-skipped", [r.status, calls.length], ["skipped", 0]);
+}
+{
+  const r = await syncCalendarUpdate(realMeeting, { time: "16:00" }, { token: "tok", fetchImpl: fakeFetch(401, []) });
+  check("sync.update-expired-token", r.status, "error");
+  check("sync.update-expired-message", r.message.includes("yenidən qoşun"), true);
+}
+{
+  const r = await syncCalendarUpdate(realMeeting, { time: "16:00" }, { token: "tok", fetchImpl: async () => { throw new TypeError("network"); } });
+  check("sync.update-network-error", r.status, "error");
+}
+{
+  const calls = [];
+  const r = await syncCalendarDelete(realMeeting, { token: "tok", fetchImpl: fakeFetch(204, calls) });
+  check("sync.delete-ok", [r.status, calls[0].init.method], ["ok", "DELETE"]);
+  check("sync.delete-404-is-ok", (await syncCalendarDelete(realMeeting, { token: "tok", fetchImpl: fakeFetch(404, []) })).status, "ok");
+  check("sync.delete-410-is-ok", (await syncCalendarDelete(realMeeting, { token: "tok", fetchImpl: fakeFetch(410, []) })).status, "ok");
+  check("sync.delete-500-error", (await syncCalendarDelete(realMeeting, { token: "tok", fetchImpl: fakeFetch(500, []) })).status, "error");
+  check("sync.delete-no-token", (await syncCalendarDelete(realMeeting, { token: null, fetchImpl: fakeFetch(204, []) })).status, "no-token");
+  check("sync.delete-demo-skipped", (await syncCalendarDelete({ ...realMeeting, status: "demo" }, { token: "tok", fetchImpl: fakeFetch(204, []) })).status, "skipped");
+}
 
 if (failures > 0) {
   console.log(`${failures} test FAILED`);

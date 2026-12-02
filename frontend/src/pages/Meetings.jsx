@@ -3,6 +3,7 @@ import { toast } from "react-toastify";
 import { FiAlertTriangle, FiCalendar } from "react-icons/fi";
 import { Link } from "../router";
 import { validateMeetingForm } from "../services/validation";
+import { syncCalendarDelete, syncCalendarUpdate } from "../services/calendarSync";
 import {
   deleteMeetingRemote,
   getMeetingByIdRemote,
@@ -234,6 +235,8 @@ function Meetings() {
         saved = await updateMeeting(detail.id, changes);
       }
 
+      const sync = await syncCalendarUpdate(detail, changes);
+
       setDetail(saved);
       setMeetings((prev) =>
         prev.map((item) =>
@@ -242,7 +245,15 @@ function Meetings() {
       );
       setEditing(false);
       setForm(null);
-      toast.success("Dəyişikliklər yadda saxlanıldı.");
+
+      if (sync.status === "ok") {
+        toast.success("Dəyişikliklər yadda saxlanıldı və Google Calendar yeniləndi.");
+      } else if (sync.status === "no-token" || sync.status === "error") {
+        toast.success("Dəyişikliklər yadda saxlanıldı.");
+        toast.warning(sync.message);
+      } else {
+        toast.success("Dəyişikliklər yadda saxlanıldı.");
+      }
     } catch (err) {
       toast.error(err.message || "Dəyişiklikləri yadda saxlamaq olmadı.");
     } finally {
@@ -268,11 +279,21 @@ function Meetings() {
         await deleteMeeting(detail.id);
       }
 
+      const sync = await syncCalendarDelete(detail);
+
       setMeetings((prev) => prev.filter((item) => item.id !== detail.id));
       setSelectedId(null);
       setDetail(null);
       setConfirmingDelete(false);
-      toast.success("Görüş silindi.");
+
+      if (sync.status === "ok") {
+        toast.success("Görüş silindi və Google Calendar-dan çıxarıldı.");
+      } else if (sync.status === "no-token" || sync.status === "error") {
+        toast.success("Görüş silindi.");
+        toast.warning(sync.message);
+      } else {
+        toast.success("Görüş silindi.");
+      }
     } catch (err) {
       toast.error(err.message || "Görüşü silmək mümkün olmadı.");
     } finally {
@@ -580,7 +601,7 @@ function MeetingDetail({
         </div>
       ) : (
         <div className="delete-confirm">
-          <p>Bu görüş silinsin? Yalnız saxlanılan qeyd silinir.</p>
+          <p>Bu görüş silinsin? Qeyd və Google Calendar-dakı tədbir silinəcək.</p>
           <div className="button-row">
             <button
               className="btn btn-danger"
