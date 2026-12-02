@@ -243,6 +243,8 @@ check("http.delete-noauth", (await call("DELETE", "/api/meetings/abc")).status, 
       }
     }
   }
+  check("openapi.servers-production-first", spec.servers[0].url.startsWith("https://"), true);
+  check("openapi.servers-has-local", spec.servers.some((x) => x.url === "http://localhost:3001"), true);
   check("openapi.429-component", Boolean(spec.components.responses?.TooManyRequests), true);
 }
 check("http.unknown-route", (await call("GET", "/nope")).status, 404);

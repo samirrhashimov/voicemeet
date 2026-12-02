@@ -14,6 +14,8 @@ info:
     aşılarsa `429` qaytarılır. Cavabda `RateLimit` və `RateLimit-Policy`
     başlıqları limiti göstərir.
 servers:
+  - url: https://api-voicemeet.samirrhashimov.duckdns.org
+    description: Canlı (production)
   - url: http://localhost:3001
     description: Lokal
 tags:
