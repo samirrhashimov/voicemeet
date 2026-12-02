@@ -220,6 +220,10 @@ check("http.put-noauth", (await call("PUT", "/api/meetings/abc", { time: "11:00"
 check("http.delete-noauth", (await call("DELETE", "/api/meetings/abc")).status, 401);
 check("http.unknown-route", (await call("GET", "/nope")).status, 404);
 
+// Firebase Admin qoşulmayıb + token var: 401 yox, 503 (frontend lokal Firestore rejiminə keçsin)
+const noAdmin = await call("GET", "/api/meetings", undefined, { Authorization: "Bearer fake-token" });
+check("http.list-no-firestore-503", [noAdmin.status, Boolean(noAdmin.json.error)], [503, true]);
+
 server.close();
 
 if (failures > 0) {
