@@ -255,6 +255,10 @@ function Landing({ firebaseUser, theme, onThemeChange }) {
           </Link>
         </section>
       </main>
+      <footer className="landing-footer">
+        <span>© 2026 VoiceMeet</span>
+        <Link to="/privacy-policy">Məxfilik siyasəti</Link>
+      </footer>
     </div>
   );
 }

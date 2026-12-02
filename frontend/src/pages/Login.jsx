@@ -158,6 +158,9 @@ function Login({ firebaseUser, theme, onThemeChange, onTokenReceived }) {
           <p className="auth-switch">
             Hesabın yoxdur? <Link to="/register">Qeydiyyatdan keç</Link>
           </p>
+          <p className="auth-switch">
+            <Link to="/privacy-policy">Məxfilik siyasəti</Link>
+          </p>
         </div>
       </div>
     </div>

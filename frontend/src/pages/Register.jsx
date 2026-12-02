@@ -175,6 +175,9 @@ function Register({ firebaseUser, theme, onThemeChange, onTokenReceived }) {
           <p className="auth-switch">
             Artıq hesabın var? <Link to="/login">Daxil ol</Link>
           </p>
+          <p className="auth-switch">
+            <Link to="/privacy-policy">Məxfilik siyasəti</Link>
+          </p>
         </div>
       </div>
     </div>

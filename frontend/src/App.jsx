@@ -25,6 +25,7 @@ const Chat = lazy(() => import("./components/Chat"));
 const Login = lazy(() => import("./pages/Login"));
 const Register = lazy(() => import("./pages/Register"));
 const Meetings = lazy(() => import("./pages/Meetings"));
+const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
 
 function PageLoading() {
   return (
@@ -295,6 +296,10 @@ function App() {
               onTokenReceived={handleTokenReceived}
             />
           }
+        />
+        <Route
+          path="/privacy-policy"
+          element={<PrivacyPolicy theme={theme} onThemeChange={setTheme} />}
         />
         <Route
           path="/app"
