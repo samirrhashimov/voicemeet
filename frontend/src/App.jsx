@@ -1,13 +1,9 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { lazy, Suspense, useState, useEffect, useRef, useCallback } from "react";
 import { FiCalendar } from "react-icons/fi";
 import { LuPanelLeftClose, LuPanelLeftOpen } from "react-icons/lu";
 import { hasGrantedAllScopesGoogle, useGoogleLogin } from "@react-oauth/google";
-import Chat from "./components/Chat";
 import SettingsDrawer from "./components/SettingsDrawer";
 import Landing from "./pages/Landing";
-import Login from "./pages/Login";
-import Meetings from "./pages/Meetings";
-import Register from "./pages/Register";
 import { Link, Navigate, Route, Router, Routes } from "./router";
 import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
@@ -23,6 +19,20 @@ import {
   loadHistoryEnabled,
   saveHistoryEnabled,
 } from "./services/chatHistory";
+
+// Səhifələr yalnız lazım olanda yüklənir (ilk yükləmə yüngül qalır).
+const Chat = lazy(() => import("./components/Chat"));
+const Login = lazy(() => import("./pages/Login"));
+const Register = lazy(() => import("./pages/Register"));
+const Meetings = lazy(() => import("./pages/Meetings"));
+
+function PageLoading() {
+  return (
+    <div className="app" role="status" aria-live="polite">
+      <p style={{ padding: "2rem", textAlign: "center" }}>Yüklənir…</p>
+    </div>
+  );
+}
 
 const CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.events";
 
@@ -243,6 +253,7 @@ function App() {
         pauseOnHover
         theme={theme}
       />
+      <Suspense fallback={<PageLoading />}>
       <Routes>
         <Route
           path="/"
@@ -295,6 +306,7 @@ function App() {
         <Route path="/meetings" element={guard(<Meetings />)} />
         <Route path="*" element={<Navigate to="/" />} />
       </Routes>
+      </Suspense>
     </Router>
   );
 }
