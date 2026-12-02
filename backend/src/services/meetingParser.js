@@ -207,6 +207,14 @@ function parseParticipant(rawText) {
 
   if (explicit) return capitalize(explicit[1]);
 
+  // "Leyla ilə ... görüş": ad ilə arasında başqa söz olanda da şəkilçi kəsilməsin
+  // (yoxsa aşağıdakı -la/-lə qaydası "Leyla"nı "Ley" edir).
+  const withIle = text.match(/(?:^|\s)([a-zəğıöüşç]{2,})\s+(?:ilə|ile)(?![a-zəğıöüşç])/);
+
+  if (withIle && !["saat", "gün", "gun"].includes(withIle[1])) {
+    return capitalize(withIle[1]);
+  }
+
   const withoutPlatforms = text;
 
   // -lə/-la şəkilçili isim cümlənin istənilən yerində ola bilər

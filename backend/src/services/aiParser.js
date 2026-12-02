@@ -121,6 +121,9 @@ export async function parseMeetingSmart(text, now = new Date()) {
     // Onlayn platforma varsa fiziki ünvan qalmasın.
     if (details.platform) details.location = null;
 
+    // AI ad tapıb başlıq verməyibsə, başlıq regex-in (səhv ola bilən) adından yox, AI-nin adından qurulsun.
+    if (ai.participant && !ai.title) details.title = `${ai.participant} ilə görüş`;
+
     return { details, source: "ai" };
   } catch (err) {
     console.warn(`AI parse failed, using rules: ${err.message}`);
