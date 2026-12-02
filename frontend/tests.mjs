@@ -33,6 +33,8 @@ import {
   setMemoryStore,
 } from "./src/services/chatHistory.js";
 
+import { parseDurationAnswer } from "./src/services/meetingParser.js";
+
 // Sabit vaxt: Bakıda 29.11.2026 00:30.
 const NOW = new Date("2026-11-28T20:30:00Z");
 const parseMeetingRequest = (text) => parseMeetingRequestAt(text, NOW);
@@ -48,6 +50,20 @@ function check(name, actual, expected) {
     console.log(`FAIL ${name}\n  actual:   ${a}\n  expected: ${e}`);
   }
 }
+
+// Müddət sualına qısa cavablar
+check("duration-answer.bare-45", parseDurationAnswer("45"), 45);
+check("duration-answer.minutes", parseDurationAnswer("45 dəqiqə"), 45);
+check("duration-answer.dq", parseDurationAnswer("30 dq"), 30);
+check("duration-answer.1-saat", parseDurationAnswer("1 saat"), 60);
+check("duration-answer.bir-saat", parseDurationAnswer("bir saat"), 60);
+check("duration-answer.1.5-saat", parseDurationAnswer("1,5 saat"), 90);
+check("duration-answer.yarim-saat", parseDurationAnswer("yarım saat"), 30);
+check("duration-answer.trailing-dot", parseDurationAnswer("60."), 60);
+check("duration-answer.too-small", parseDurationAnswer("2"), null);
+check("duration-answer.too-big", parseDurationAnswer("999"), null);
+check("duration-answer.text", parseDurationAnswer("bilmirəm"), null);
+check("duration-answer.empty", parseDurationAnswer(""), null);
 
 // 1. Müraciət
 check(
