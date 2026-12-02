@@ -8,6 +8,11 @@ info:
 
     **Test üçün:** `POST /api/meetings` sorğusunda `"demo": true` göndərin,
     Google tokeni tələb olunmur.
+
+    **Sorğu limiti:** `/api` üçün dəqiqədə 120, `/api/meetings/parse` və
+    `/api/meetings/parse/update` üçün dəqiqədə 20 sorğu (IP üzrə). Limit
+    aşılarsa `429` qaytarılır. Cavabda `RateLimit` və `RateLimit-Policy`
+    başlıqları limiti göstərir.
 servers:
   - url: http://localhost:3001
     description: Lokal
@@ -22,6 +27,20 @@ components:
       scheme: bearer
       bearerFormat: Firebase ID token
       description: Frontend-də Firebase Authentication (Sign Up / Login) ilə alınan ID token.
+  responses:
+    TooManyRequests:
+      description: Sorğu limiti aşılıb. Bir az gözləyib yenidən cəhd edin.
+      headers:
+        RateLimit:
+          description: Limitin cari vəziyyəti
+          schema: { type: string }
+        RateLimit-Policy:
+          description: Limit siyasəti (məs. 120;w=60)
+          schema: { type: string }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: Çox sorğu göndərildi. Bir az sonra yenidən cəhd edin. }
   schemas:
     Error:
       type: object
@@ -89,6 +108,10 @@ components:
           type: array
           items: { type: string }
           example: ["İştirakçının e-poçt ünvanı nədir? (dəvət üçün)"]
+        source:
+          type: string
+          enum: [ai, rules]
+          description: Məlumatı AI (OpenRouter) yoxsa qayda əsaslı parser çıxarıb
     CalendarEvent:
       type: object
       properties:
@@ -124,6 +147,8 @@ paths:
             example:
               text: 3 dekabr saat 10:30-da Aysellə 45 dəqiqəlik Google Meet görüşü yarat
       responses:
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         "200":
           description: Çıxarılan məlumat və çatışmayanlar
           content:
@@ -160,6 +185,8 @@ paths:
                 location: null
               answer: aysel@example.com
       responses:
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         "200":
           description: Yenilənmiş məlumat
           content:
@@ -204,6 +231,8 @@ paths:
                 location: null
               demo: true
       responses:
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         "201":
           description: Görüş yaradıldı
           content:
@@ -231,6 +260,8 @@ paths:
       security:
         - bearerAuth: []
       responses:
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         "200":
           description: Görüşlər siyahısı
           content:
@@ -264,6 +295,8 @@ paths:
       security:
         - bearerAuth: []
       responses:
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         "200":
           description: Görüş
           content:
@@ -292,8 +325,9 @@ paths:
       summary: Görüşü yenilə
       description: |
         Yalnız göndərilən sahələr dəyişir. Nəticə tam yoxlanılır; tarix və ya saat
-        dəyişəndə keçmiş vaxt qəbul edilmir. Yalnız Firestore qeydi yenilənir,
-        Google Calendar tədbiri dəyişmir.
+        dəyişəndə keçmiş vaxt qəbul edilmir. Backend yalnız Firestore qeydini
+        yeniləyir; Google Calendar tədbirini frontend (Görüşlərim səhifəsi)
+        öz Google tokeni ilə ayrıca yeniləyir.
       security:
         - bearerAuth: []
       requestBody:
@@ -305,6 +339,8 @@ paths:
               time: "14:00"
               duration: 60
       responses:
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         "200":
           description: Yenilənmiş görüş
           content:
@@ -336,10 +372,14 @@ paths:
     delete:
       tags: [Meetings]
       summary: Görüşü sil
-      description: Yalnız Firestore qeydi silinir, Google Calendar tədbiri qalır.
+      description: |
+        Backend yalnız Firestore qeydini silir. Google Calendar tədbirini
+        frontend (Görüşlərim səhifəsi) öz Google tokeni ilə ayrıca silir.
       security:
         - bearerAuth: []
       responses:
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         "204":
           description: Silindi
         "401":

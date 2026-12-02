@@ -225,6 +225,26 @@ check("http.delete-noauth", (await call("DELETE", "/api/meetings/abc")).status, 
   const a = await fetch(`http://localhost:${server.address().port}/api/meetings/abc`);
   check("security.ratelimit-header", a.headers.has("ratelimit"), true);
 }
+// Swagger: bütün endpoint-lər və 429 cavabı sənədləşdirilib
+{
+  const spec = await (await fetch(`http://localhost:${server.address().port}/api-docs.json`)).json();
+  const need = [
+    ["/health", ["get"]],
+    ["/api/meetings/parse", ["post"]],
+    ["/api/meetings/parse/update", ["post"]],
+    ["/api/meetings", ["get", "post"]],
+    ["/api/meetings/{id}", ["get", "put", "delete"]],
+  ];
+  for (const [path, methods] of need) {
+    for (const m of methods) {
+      check(`openapi.has-${m}-${path}`, Boolean(spec.paths[path]?.[m]), true);
+      if (path !== "/health") {
+        check(`openapi.429-${m}-${path}`, Boolean(spec.paths[path][m].responses?.["429"]), true);
+      }
+    }
+  }
+  check("openapi.429-component", Boolean(spec.components.responses?.TooManyRequests), true);
+}
 check("http.unknown-route", (await call("GET", "/nope")).status, 404);
 
 // Firebase Admin qoşulmayıb + token var: 401 yox, 503 (frontend lokal Firestore rejiminə keçsin)
