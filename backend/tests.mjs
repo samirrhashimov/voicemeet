@@ -218,6 +218,13 @@ check("http.bad-json", (await call("POST", "/api/meetings", "{oops")).status, 40
 check("http.get-id-noauth", (await call("GET", "/api/meetings/abc")).status, 401);
 check("http.put-noauth", (await call("PUT", "/api/meetings/abc", { time: "11:00" })).status, 401);
 check("http.delete-noauth", (await call("DELETE", "/api/meetings/abc")).status, 401);
+{
+  const r = await fetch(`http://localhost:${server.address().port}/health`);
+  check("security.helmet-nosniff", r.headers.get("x-content-type-options"), "nosniff");
+  check("security.helmet-no-powered-by", r.headers.get("x-powered-by"), null);
+  const a = await fetch(`http://localhost:${server.address().port}/api/meetings/abc`);
+  check("security.ratelimit-header", a.headers.has("ratelimit"), true);
+}
 check("http.unknown-route", (await call("GET", "/nope")).status, 404);
 
 server.close();
