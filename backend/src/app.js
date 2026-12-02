@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import cors from "cors";
 import express from "express";
+import rateLimit from "express-rate-limit";
+import helmet from "helmet";
 import swaggerUi from "swagger-ui-express";
 import YAML from "yaml";
 import meetingsRouter from "./routes/meetings.js";
@@ -13,10 +15,40 @@ const openApiSpec = YAML.parse(
 export function createApp() {
   const app = express();
 
+  // Render/Railway kimi proxy arxasında real istifadəçi IP-si üçün.
+  app.set("trust proxy", 1);
+
+  // Təhlükəsizlik başlıqları. Swagger UI inline skript işlətdiyi üçün
+  // CSP yalnız /api-docs üçün söndürülür.
+  const secure = helmet();
+  const secureDocs = helmet({ contentSecurityPolicy: false });
+  app.use((req, res, next) =>
+    (req.path.startsWith("/api-docs") ? secureDocs : secure)(req, res, next)
+  );
+
   app.use(
     cors({ origin: process.env.FRONTEND_URL || "http://localhost:5173" })
   );
-  app.use(express.json());
+  app.use(express.json({ limit: "100kb" }));
+
+  // Sorğu limiti: ümumi API və (AI xərci olan) parse endpoint-ləri üçün ayrıca.
+  const tooMany = { error: "Çox sorğu göndərildi. Bir az sonra yenidən cəhd edin." };
+  const apiLimiter = rateLimit({
+    windowMs: 60_000,
+    limit: 120,
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    message: tooMany,
+  });
+  const parseLimiter = rateLimit({
+    windowMs: 60_000,
+    limit: 20,
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    message: tooMany,
+  });
+  app.use("/api", apiLimiter);
+  app.use("/api/meetings/parse", parseLimiter);
 
   app.get("/health", (_req, res) => {
     res.json({ status: "ok", firestore: firestoreStatus() });
