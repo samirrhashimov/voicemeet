@@ -419,7 +419,7 @@
   color: var(--text-soft);
 }
 
-.card a {
+.card a:not(.btn) {
   color: var(--link);
 }
 
