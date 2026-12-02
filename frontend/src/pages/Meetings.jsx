@@ -296,7 +296,8 @@ function Meetings() {
           onClick={loadList}
           disabled={loading}
         >
-          {loading ? "Yüklənir..." : "Yenilə"}
+          {loading && <span className="btn-spinner" aria-hidden="true" />}
+          Yenilə
         </button>
       </div>
 
@@ -586,7 +587,10 @@ function MeetingDetail({
               onClick={onConfirmDelete}
               disabled={deleting}
             >
-              {deleting ? "Silinir..." : "Bəli, sil"}
+              {deleting && (
+                <span className="btn-spinner" aria-hidden="true" />
+              )}
+              Bəli, sil
             </button>
             <button
               className="btn btn-ghost"
@@ -702,7 +706,8 @@ function MeetingEditForm({ form, saving, saveError, onChange, onSave, onCancel }
           onClick={onSave}
           disabled={saving}
         >
-          {saving ? "Yadda saxlanılır..." : "Yadda saxla"}
+          {saving && <span className="btn-spinner" aria-hidden="true" />}
+          Yadda saxla
         </button>
         <button
           className="btn btn-ghost"

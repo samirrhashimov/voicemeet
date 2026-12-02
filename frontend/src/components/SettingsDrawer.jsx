@@ -203,7 +203,10 @@ function SettingsDrawer({
                       onClick={handleConnect}
                       disabled={loading}
                     >
-                      {loading ? "Qoşulur..." : "Təqvimi qoş"}
+                      {loading && (
+                        <span className="btn-spinner" aria-hidden="true" />
+                      )}
+                      Təqvimi qoş
                     </button>
                   )}
                 </section>
@@ -216,8 +219,12 @@ function SettingsDrawer({
                     onClick={handleLogout}
                     disabled={loading}
                   >
-                    <FiLogOut />
-                    {loading ? "Çıxılır..." : "Çıxış"}
+                    {loading ? (
+                      <span className="btn-spinner" aria-hidden="true" />
+                    ) : (
+                      <FiLogOut />
+                    )}
+                    Çıxış
                   </button>
                 </section>
 

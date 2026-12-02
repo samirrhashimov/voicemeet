@@ -154,7 +154,10 @@ function Register({ firebaseUser, theme, onThemeChange, onTokenReceived }) {
               className="btn btn-primary auth-submit"
               disabled={loading}
             >
-              {loading ? "Yaradılır..." : "Hesab yarat"}
+              {loading && (
+                <span className="btn-spinner" aria-hidden="true" />
+              )}
+              Hesab yarat
             </button>
           </form>
 

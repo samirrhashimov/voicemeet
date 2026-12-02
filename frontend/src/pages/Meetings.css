@@ -55,23 +55,6 @@
   color: var(--text-soft);
 }
 
-.skel-line {
-  display: block;
-  height: 12px;
-}
-
-.skel-w80 {
-  width: 80%;
-}
-
-.skel-w60 {
-  width: 60%;
-}
-
-.skel-w40 {
-  width: 40%;
-}
-
 .meeting-item .skel-line {
   margin-top: 8px;
 }

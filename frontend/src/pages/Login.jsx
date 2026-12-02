@@ -137,7 +137,10 @@ function Login({ firebaseUser, theme, onThemeChange, onTokenReceived }) {
               className="btn btn-primary auth-submit"
               disabled={loading}
             >
-              {loading ? "Yoxlanılır..." : "Daxil ol"}
+              {loading && (
+                <span className="btn-spinner" aria-hidden="true" />
+              )}
+              Daxil ol
             </button>
           </form>
 

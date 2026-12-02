@@ -29,7 +29,19 @@ const Meetings = lazy(() => import("./pages/Meetings"));
 function PageLoading() {
   return (
     <div className="app" role="status" aria-live="polite">
-      <p style={{ padding: "2rem", textAlign: "center" }}>Yüklənir…</p>
+      <span className="sr-only">Yüklənir…</span>
+      <div className="page-loading" aria-hidden="true">
+        <div className="page-loading-head">
+          <span className="skeleton skel-logo" />
+          <span className="skeleton skel-avatar" />
+        </div>
+        <div className="page-loading-body">
+          <div className="skeleton skel-line skel-w40" />
+          <div className="skeleton skel-line" />
+          <div className="skeleton skel-line skel-w80" />
+          <div className="skeleton skel-line skel-w60" />
+        </div>
+      </div>
     </div>
   );
 }
@@ -230,10 +242,7 @@ function App() {
 
   const guard = (page, shellExtra = {}) =>
     authLoading ? (
-      <div className="app app-loading" role="status">
-        <span className="spinner" aria-hidden="true" />
-        <span className="sr-only">Yüklənir...</span>
-      </div>
+      <PageLoading />
     ) : firebaseUser ? (
       <AppShell {...shellProps} {...shellExtra}>
         {page}

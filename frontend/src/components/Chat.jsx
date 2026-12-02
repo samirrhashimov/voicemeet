@@ -1187,7 +1187,10 @@ function ConfirmCard({
               onClick={() => onConfirm(false)}
               disabled={isWorking}
             >
-              {isWorking ? "Yaradılır..." : "Təsdiqlə"}
+              {isWorking && (
+                <span className="btn-spinner" aria-hidden="true" />
+              )}
+              Təsdiqlə
             </button>
             <button className="btn-text" onClick={onCancel} disabled={isWorking}>
               Ləğv et
