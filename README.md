@@ -80,6 +80,29 @@ Tam interaktiv sənəd: `/api-docs` (Swagger UI). Mənbə: `backend/src/docs/ope
 
 Limitlər: `/api` üçün dəqiqədə 120, `parse` və `intent` endpoint-ləri üçün dəqiqədə 20 sorğu (aşıldıqda `429`).
 
+## Verilənlər bazası strukturu
+
+Məlumatlar Firebase Firestore-da `meetings` kolleksiyasında saxlanılır. Hər sənəd bir görüşdür; backend yalnız sahibinin (`userId`) sənədlərini qaytarır, dəyişir və silir.
+
+| Sahə | Tip | Təsvir |
+|---|---|---|
+| `userId` | string | Görüşün sahibi (Firebase UID) |
+| `title` | string | Başlıq |
+| `date` | string | Tarix (`YYYY-MM-DD`) |
+| `time` | string | Saat (`HH:mm`) |
+| `duration` | number | Müddət (dəqiqə) |
+| `participant` | string | İştirakçının adı |
+| `email` | string | İştirakçının e-poçtu |
+| `platform` | string | Google Meet, Zoom və s. |
+| `location` | string | Məkan (məsələn, Ofis) |
+| `status` | string | `created` və ya `demo` |
+| `calendarEventId` | string | Google Calendar hadisəsinin ID-si |
+| `calendarLink` | string | Calendar hadisəsinin linki |
+| `meetLink` | string | Google Meet linki |
+| `operations` | array | Əməliyyat qeydi (`calendar.create`, `firestore.save`, `meeting.update`) |
+| `createdAt` | timestamp | Yaradılma vaxtı |
+| `updatedAt` | timestamp | Son yenilənmə vaxtı |
+
 ## Test və keyfiyyət
 
 - Avtomatik testlər: `npm --prefix backend test` (parser, validasiya, API, təhlükəsizlik başlıqları, Swagger) və `npm --prefix frontend test` (parser, Calendar sinxronu, validasiya).
