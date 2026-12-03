@@ -21,10 +21,10 @@ import {
 } from "./services/chatHistory";
 
 // Səhifələr yalnız lazım olanda yüklənir (ilk yükləmə yüngül qalır).
+// Görüşlərin hamısı chat-dədir — ayrıca Görüşlər səhifəsi yoxdur.
 const Chat = lazy(() => import("./components/Chat"));
 const Login = lazy(() => import("./pages/Login"));
 const Register = lazy(() => import("./pages/Register"));
-const Meetings = lazy(() => import("./pages/Meetings"));
 const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
 
 function PageLoading() {
@@ -317,7 +317,7 @@ function App() {
             }
           )}
         />
-        <Route path="/meetings" element={guard(<Meetings />)} />
+        <Route path="/meetings" element={<Navigate to="/app" />} />
         <Route path="*" element={<Navigate to="/" />} />
       </Routes>
       </Suspense>

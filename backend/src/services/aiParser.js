@@ -75,7 +75,9 @@ use null for every key it does not mention. Do not repeat known details.
 A bare name is the participant; a street/office description is the location.`;
 }
 
-async function callOpenRouter(text, now, systemPrompt = buildPrompt(now)) {
+// Ümumi JSON rejimli çağırış: sistem təlimatı + istifadəçi mətni,
+// cavabın içindən ilk JSON obyekti çıxarılır (tapılmasa null).
+export async function chatJson(systemPrompt, userText) {
   const response = await fetch(OPENROUTER_URL, {
     method: "POST",
     headers: {
@@ -87,7 +89,7 @@ async function callOpenRouter(text, now, systemPrompt = buildPrompt(now)) {
       temperature: 0,
       messages: [
         { role: "system", content: systemPrompt },
-        { role: "user", content: String(text) },
+        { role: "user", content: String(userText) },
       ],
     }),
     signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -98,7 +100,11 @@ async function callOpenRouter(text, now, systemPrompt = buildPrompt(now)) {
   }
 
   const data = await response.json();
-  return normalizeAiDetails(extractJson(data.choices?.[0]?.message?.content));
+  return extractJson(data.choices?.[0]?.message?.content);
+}
+
+async function callOpenRouter(text, now, systemPrompt = buildPrompt(now)) {
+  return normalizeAiDetails(await chatJson(systemPrompt, text));
 }
 
 // AI ilə təhlil edir; AI söndürülübsə və ya xəta olarsa regex parserə qayıdır.

@@ -666,6 +666,45 @@
   margin-bottom: 5px;
 }
 
+.meeting-item-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.meeting-item-head strong {
+  flex: 1;
+  min-width: 0;
+}
+
+.meeting-del {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  color: var(--faint);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.meeting-del:hover:not(:disabled) {
+  color: var(--error-text);
+  background: var(--error-bg);
+}
+
+.meeting-del:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.meeting-del svg {
+  display: block;
+}
+
 .meeting-item span {
   display: block;
   color: var(--faint);

@@ -35,6 +35,12 @@ export function isBackendUnreachable(error) {
 export const parseMeetingRemote = (text) =>
   request("/api/meetings/parse", { method: "POST", body: { text } });
 
+export const classifyIntentRemote = (text, context) =>
+  request("/api/meetings/intent", {
+    method: "POST",
+    body: { text, context },
+  });
+
 export const updateMeetingRemote = (details, answer) =>
   request("/api/meetings/parse/update", {
     method: "POST",

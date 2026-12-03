@@ -40,6 +40,28 @@ import {
 } from "./src/services/chatHistory.js";
 
 import { parseDurationAnswer } from "./src/services/meetingParser.js";
+import {
+  bakuTodayIso,
+  fetchCalendarEvents,
+  formatMeetingsText,
+  getUpcoming,
+  mergeMeetings,
+  normalizeCalendarEvents,
+  splitBakuDateTime,
+} from "./src/services/calendarRead.js";
+import {
+  classifyLocal,
+  describeChanges,
+  findTargetMeeting,
+  isDeleteIntent,
+  isEditIntent,
+  isListIntent,
+  normalizeAz,
+  parseEditChanges,
+  parseListDateFilter,
+  parseMeetingReference,
+  parseOrdinal,
+} from "./src/services/chatCommands.js";
 
 // Sabit vaxt: Bakıda 29.11.2026 00:30.
 const NOW = new Date("2026-11-28T20:30:00Z");
@@ -418,6 +440,323 @@ check(
   check("sync.delete-no-token", (await syncCalendarDelete(realMeeting, { token: null, fetchImpl: fakeFetch(204, []) })).status, "no-token");
   check("sync.delete-demo-skipped", (await syncCalendarDelete({ ...realMeeting, status: "demo" }, { token: "tok", fetchImpl: fakeFetch(204, []) })).status, "skipped");
 }
+
+// 11. Təqvim oxuma (calendarRead)
+check("cal.split-baku", splitBakuDateTime("2026-12-05T10:00:00+04:00"), {
+  date: "2026-12-05",
+  time: "10:00",
+});
+check("cal.split-utc", splitBakuDateTime("2026-12-05T06:00:00.000Z"), {
+  date: "2026-12-05",
+  time: "10:00",
+});
+check("cal.split-invalid", splitBakuDateTime("x"), {
+  date: null,
+  time: null,
+});
+
+const calItem = {
+  id: "evt1",
+  status: "confirmed",
+  summary: "Aysel ilə görüş",
+  start: { dateTime: "2026-12-05T10:00:00+04:00" },
+  end: { dateTime: "2026-12-05T11:00:00+04:00" },
+  location: "Ofis",
+  hangoutLink: "https://meet.google.com/abc",
+  htmlLink: "https://calendar.google.com/e",
+  attendees: [
+    { email: "me@x.com", self: true },
+    { email: "aysel@x.com", displayName: "Aysel" },
+  ],
+};
+const calAllDay = {
+  id: "evt2",
+  status: "confirmed",
+  summary: "Bayram",
+  start: { date: "2026-12-31" },
+  end: { date: "2027-01-01" },
+};
+const calCancelled = {
+  ...calItem,
+  id: "evt3",
+  status: "cancelled",
+};
+const [normCal] = normalizeCalendarEvents([calItem, calAllDay, calCancelled]);
+check("cal.normalize-count", normalizeCalendarEvents([calItem, calAllDay, calCancelled]).length, 1);
+check("cal.normalize-id", normCal.id, "cal-evt1");
+check("cal.normalize-event-id", normCal.calendarEventId, "evt1");
+check("cal.normalize-date", [normCal.date, normCal.time], ["2026-12-05", "10:00"]);
+check("cal.normalize-duration", normCal.duration, 60);
+check("cal.normalize-person", [normCal.participant, normCal.email], ["Aysel", "aysel@x.com"]);
+check("cal.normalize-source", normCal.source, "calendar");
+
+const dbMeeting = {
+  id: "m1",
+  title: "Aysel ilə görüş",
+  date: "2026-12-05",
+  time: "10:00",
+  duration: 60,
+  calendarEventId: "evt1",
+};
+check("cal.merge-dedupe", mergeMeetings([dbMeeting], [normCal]).length, 1);
+check("cal.merge-keeps-db", mergeMeetings([dbMeeting], [normCal])[0].id, "m1");
+check("cal.merge-source-db", mergeMeetings([dbMeeting], [normCal])[0].source, "db");
+check(
+  "cal.merge-keeps-both",
+  mergeMeetings([dbMeeting], [{ ...normCal, calendarEventId: "evt9", id: "cal-evt9" }]).length,
+  2
+);
+
+const timeList = [
+  { id: "past", date: "2026-11-01", time: "10:00" },
+  { id: "late", date: "2026-12-06", time: "10:00" },
+  { id: "early", date: "2026-12-05", time: "10:00" },
+];
+const upcomingFixed = getUpcoming(timeList, new Date("2026-12-01T00:00:00+04:00"));
+check("cal.upcoming-ids", upcomingFixed.map((m) => m.id), ["early", "late"]);
+check(
+  "cal.upcoming-limit",
+  getUpcoming(timeList, new Date("2026-12-01T00:00:00+04:00"), 1).length,
+  1
+);
+
+check(
+  "cal.text-empty",
+  formatMeetingsText([]).includes("yoxdur"),
+  true
+);
+const calText = formatMeetingsText([
+  { title: "Aysel ilə görüş", date: "2026-12-05", time: "10:00", duration: 60, location: "Ofis" },
+  { title: "Elvin ilə görüş", date: "2026-12-06", time: "15:00", duration: 30, platform: "Zoom" },
+]);
+check("cal.text-head", calText.split("\n")[0], "Yaxınlaşan görüşlərin (2):");
+check("cal.text-numbered", calText.includes("1. Aysel ilə görüş"), true);
+check("cal.text-place", calText.includes("Ofis"), true);
+check("cal.text-no-hint", calText.includes("Düzəliş üçün"), false);
+check(
+  "cal.text-offline-note",
+  formatMeetingsText([{ title: "G", date: "2026-12-05", time: "10:00" }], {
+    calendarConnected: false,
+  }).includes("qoşulmayıb"),
+  true
+);
+
+{
+  const okFetch = async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ items: [calItem] }),
+  });
+  const items = await fetchCalendarEvents("tok", { fetchImpl: okFetch });
+  check("cal.fetch-ok", items.length, 1);
+  const denied = await fetchCalendarEvents("tok", {
+    fetchImpl: async () => ({ ok: false, status: 401, json: async () => ({}) }),
+  }).then(
+    () => "no-throw",
+    (err) => err.message
+  );
+  check("cal.fetch-401", denied.includes("yenidən qoşun"), true);
+  const netErr = await fetchCalendarEvents("tok", {
+    fetchImpl: async () => {
+      throw new TypeError("down");
+    },
+  }).then(
+    () => "no-throw",
+    (err) => err.message
+  );
+  check("cal.fetch-network", netErr.includes("qoşulmaq mümkün olmadı"), true);
+  const noToken = await fetchCalendarEvents(null).then(
+    () => "no-throw",
+    (err) => err.message
+  );
+  check("cal.fetch-no-token", noToken.includes("qoşulmayıb"), true);
+}
+
+// 12. Chat düzəliş/silmə əmrləri (chatCommands)
+check("cmd.edit-basic", isEditIntent("2-ci görüşü saat 5-ə keçir"), true);
+check("cmd.edit-name", isEditIntent("Aysellə görüşün saatını dəyiş"), true);
+check("cmd.edit-olsun", isEditIntent("Aysellə görüş sabah olsun"), true);
+check(
+  "cmd.edit-not-create",
+  isEditIntent("Sabah saat 10-da Elvinlə görüş təyin et"),
+  false
+);
+check("cmd.edit-no-cue", isEditIntent("saat 5-ə keçir"), false);
+check("cmd.delete-basic", isDeleteIntent("Aysellə görüşü sil"), true);
+check("cmd.delete-legv", isDeleteIntent("Görüşü ləğv et"), true);
+check("cmd.delete-numbered", isDeleteIntent("2-ci görüşü poz"), true);
+check("cmd.delete-tehsil", isDeleteIntent("təhsil haqqında görüş"), false);
+check("cmd.delete-no-cue", isDeleteIntent("sil"), false);
+check("cmd.delete-not-create", isDeleteIntent("Sabah görüş yarat"), false);
+
+check("cmd.ordinal-dash", parseOrdinal("2-ci görüşü sil"), 2);
+check("cmd.ordinal-nomreli", parseOrdinal("3 nömrəli görüş"), 3);
+check("cmd.ordinal-word", parseOrdinal("ikinci görüşü dəyiş"), 2);
+check("cmd.ordinal-time-not-ref", parseOrdinal("saat 5-ə keçir"), null);
+
+check(
+  "cmd.ref-index",
+  parseMeetingReference("2-ci görüşü saat 5-ə keçir").index,
+  2
+);
+check(
+  "cmd.ref-participant",
+  parseMeetingReference("Aysellə görüşü sil").participant,
+  "Aysel"
+);
+
+const cmdList = [
+  { id: "g1", title: "Aysel ilə görüş", participant: "Aysel", date: "2026-12-05" },
+  { id: "g2", title: "Elvin ilə görüş", participant: "Elvin", date: "2026-12-06" },
+  { id: "g3", title: "Aysel ilə iclas", participant: "Aysel", date: "2026-12-07" },
+];
+check(
+  "cmd.find-index",
+  findTargetMeeting(cmdList, { index: 2 }).meeting.id,
+  "g2"
+);
+check(
+  "cmd.find-index-missing",
+  findTargetMeeting(cmdList, { index: 9 }).meeting,
+  null
+);
+check(
+  "cmd.find-name",
+  findTargetMeeting(cmdList, { participant: "Elvin" }).meeting.id,
+  "g2"
+);
+check(
+  "cmd.find-ambiguous",
+  findTargetMeeting(cmdList, { participant: "Aysel" }).candidates.length,
+  2
+);
+check(
+  "cmd.find-name-date",
+  findTargetMeeting(cmdList, { participant: "Aysel", date: "2026-12-07" }).meeting.id,
+  "g3"
+);
+check(
+  "cmd.find-none",
+  findTargetMeeting(cmdList, {}).meeting,
+  null
+);
+
+const editTarget = {
+  title: "Aysel ilə görüş",
+  date: "2026-12-05",
+  time: "10:00",
+  duration: 60,
+  participant: "Aysel",
+  email: null,
+  platform: null,
+  location: "Ofis",
+};
+check(
+  "cmd.changes-time",
+  parseEditChanges("2-ci görüşü saat 5-ə keçir", editTarget),
+  { time: "17:00" }
+);
+check(
+  "cmd.changes-platform-excludes-location",
+  parseEditChanges("Görüşü zooma keçir", editTarget),
+  { platform: "Zoom", location: null }
+);
+check("cmd.changes-none", parseEditChanges("2-ci görüş", editTarget), {});
+check(
+  "cmd.describe",
+  describeChanges({ time: "17:00", duration: 45 }),
+  "saat: 17:00, müddət: 45 dəq"
+);
+
+// 13. Niyyət təsnifatı (normalizasiya + siyahı + kontekst)
+check("norm.az", normalizeAz("Sabahkı Görüşlərim"), "sabahki goruslerim");
+check("norm.dotted-i", normalizeAz("İştirakçı"), "istirakci");
+check("norm.ascii-same", normalizeAz("sabahki goruslerim"), "sabahki goruslerim");
+
+check("list.ascii", isListIntent("sabahki goruslerim"), true);
+check("list.az", isListIntent("sabahkı görüşlərim"), true);
+check("list.teqvim", isListIntent("teqvimi goster"), true);
+check(
+  "list.not-create",
+  isListIntent("Sabah saat 10-da Elvinlə görüş təyin et"),
+  false
+);
+check("list.not-delete", isListIntent("2-ci görüşü sil"), false);
+
+// NOW: Bakıda 2026-11-29 → sabah 2026-11-30.
+check(
+  "filter.tomorrow",
+  parseListDateFilter("sabahki goruslerim", NOW),
+  "2026-11-30"
+);
+check(
+  "filter.today",
+  parseListDateFilter("bugünkü görüşlərim", NOW),
+  "2026-11-29"
+);
+check(
+  "filter.explicit",
+  parseListDateFilter("5 dekabr görüşləri", NOW),
+  "2026-12-05"
+);
+check("filter.none", parseListDateFilter("görüşlərim", NOW), null);
+
+const cls = (text, context) => classifyLocal(text, context || {}, NOW);
+check("cls.list-intent", cls("sabahki goruslerim").intent, "list");
+check("cls.list-filter", cls("sabahki goruslerim").dateFilter, "2026-11-30");
+check("cls.list-az", cls("sabahkı görüşlərim").intent, "list");
+check("cls.edit", cls("2-ci görüşü saat 5-ə keçir").intent, "edit");
+check("cls.edit-index", cls("2-ci görüşü saat 5-ə keçir").targetIndex, 2);
+check("cls.delete", cls("Aysellə görüşü sil").intent, "delete");
+check(
+  "cls.create",
+  cls("Sabah saat 10-da Elvinlə görüş təyin et").intent,
+  "create"
+);
+check("cls.other", cls("salam").intent, "other");
+check(
+  "cls.awaiting-ordinal",
+  cls("2-ci", { awaitingTarget: "delete" }),
+  {
+    intent: "delete",
+    dateFilter: null,
+    targetIndex: 2,
+    targetLast: false,
+    source: "rules",
+  }
+);
+check(
+  "cls.awaiting-name",
+  cls("Aysel", { awaitingTarget: "edit" }).intent,
+  "edit"
+);
+check(
+  "cls.awaiting-new-command",
+  cls("Sabah saat 10-da görüş yarat", { awaitingTarget: "delete" }).intent,
+  "create"
+);
+check("cls.bare-legv", cls("ləğv et").intent, "create");
+check("cls.confirm-ctx", cls("bəli", { pendingAction: true }).intent, "confirm");
+check(
+  "cls.cancel-ctx",
+  cls("ləğv et", { pendingAction: true }).intent,
+  "cancel"
+);
+
+check("today.iso-format", /^\d{4}-\d{2}-\d{2}$/.test(bakuTodayIso()), true);
+check(
+  "cal.text-custom-title",
+  formatMeetingsText(
+    [{ title: "G", date: "2026-12-05", time: "10:00", duration: 30 }],
+    { title: "Sabahkı görüşlərin (1)" }
+  ).split("\n")[0],
+  "Sabahkı görüşlərin (1):"
+);
+check(
+  "cal.text-custom-empty",
+  formatMeetingsText([], { emptyText: "Sabah görüşün yoxdur." }),
+  "Sabah görüşün yoxdur."
+);
 
 if (failures > 0) {
   console.log(`${failures} test FAILED`);
