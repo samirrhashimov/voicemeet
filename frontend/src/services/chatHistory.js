@@ -13,6 +13,8 @@ export function createChat() {
     pendingField: null,
     skipped: [],
     activeId: null,
+    pendingAction: null,
+    pendingTargetFor: null,
   };
 }
 
@@ -46,6 +48,8 @@ function normalizeChat(chat) {
     pendingField: chat.pendingField ?? null,
     skipped: Array.isArray(chat.skipped) ? chat.skipped : [],
     activeId: chat.activeId ?? null,
+    pendingAction: chat.pendingAction ?? null,
+    pendingTargetFor: chat.pendingTargetFor ?? null,
   };
 }
 

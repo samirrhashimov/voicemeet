@@ -1,7 +1,104 @@
 # VoiceMeet AI
 
-Səsli idarə olunan görüş köməkçisi. İstifadəçi Azərbaycan dilində danışır,
-tətbiq Google Calendar-da görüş yaradır və Firestore-da saxlayır.
+Səsli idarə olunan görüş köməkçisi. İstifadəçi Azərbaycan dilində danışır (və ya yazır), tətbiq görüşün təfərrüatlarını başa düşür, çatışmayanı soruşur, Google Calendar-da görüş yaradır və Firestore-da saxlayır.
+
+**Canlı demo:** https://voicemeetai.vercel.app
+
+**API və Swagger sənədi:** https://api-voicemeet.samirrhashimov.duckdns.org/api-docs
+
+> Holberton Azerbaijan / AI for Engineers kursu üçün komanda layihəsi.
+
+## Nə edir?
+
+Məsələn: *"Sabah saat 10-da Elvinlə ofisdə görüş təyin et"* deyirsən. VoiceMeet tarixi, vaxtı, iştirakçını və məkanı çıxarır, çatışmayan məlumatı (məsələn e-poçt) soruşur və **görüş kartı** göstərir. Təsdiq edəndə tədbir Google Calendar-a düşür, onlayn görüşlər üçün Google Meet linki yaranır.
+
+## Xüsusiyyətlər
+
+- **Səsli və mətnli giriş** — Azərbaycan dilində (Web Speech API, `az-AZ`).
+- **Ağıllı təhlil** — AI (OpenRouter) ilə görüş məlumatının çıxarılması; AI əlçatmazdırsa və ya açar yoxdursa regex əsaslı ehtiyat parser işləyir.
+- **Görüş kartı və təsdiq** — istifadəçi yaradılmazdan əvvəl məlumatı yoxlayır.
+- **Google Calendar inteqrasiyası** — tədbir və Meet linki avtomatik yaradılır.
+- **Görüşləri Chat-dən idarə etmək** — ayrıca səhifə yoxdur: "görüşlərim", "sabahkı görüşü 15:00-a keçir", "ikinci görüşü sil" kimi sərbəst əmrlərlə siyahı, redaktə və silmə. Niyyət AI ilə (əlçatmazdırsa qaydalarla) təyin olunur; dəyişiklik Google Calendar-a da tətbiq olunur.
+- **Giriş və qeydiyyat** — Firebase Authentication.
+- **Söhbət tarixçəsi** — cihazda saxlanılır, Tənzimləmələrdən söndürülə bilər.
+- **Məxfilik siyasəti** səhifəsi və alt keçidlər.
+- **İşıqlı və tünd tema**, mobil uyğun (responsive) dizayn.
+- **Yüklənmə, boş və xəta vəziyyətləri**, bildirişlər (toast).
+- **Dayanıqlılıq** — backend əlçatmazdırsa frontend birbaşa Firestore/Google Calendar rejiminə keçir.
+- **Təhlükəsizlik** — `helmet` başlıqları, sorğu limiti (rate limit), Firebase ID token yoxlaması.
+- **Performans** — səhifələr lazy loading ilə yüklənir.
+
+## Ekran görüntüləri
+
+| Ana səhifə | Görüş kartı |
+| --- | --- |
+| ![Ana səhifə](docs/screenshots/landing.png) | ![Görüş kartı](docs/screenshots/chat.png) |
+
+| Chat-də görüşlərin siyahısı | Mobil görünüş |
+| --- | --- |
+| ![Chat-də görüşlər](docs/screenshots/chat-meetings.png) | ![Mobil](docs/screenshots/mobile.png) |
+
+## Texnologiyalar
+
+| Hissə | Texnologiya |
+| --- | --- |
+| Frontend | React, Vite, react-toastify |
+| Backend | Node.js, Express 4, Swagger UI (OpenAPI) |
+| Giriş və verilənlər bazası | Firebase Authentication, Cloud Firestore |
+| Təqvim | Google Calendar API, Google OAuth |
+| AI | OpenRouter (model `OPENROUTER_MODEL` ilə seçilir) |
+| Yerləşdirmə | Frontend: Vercel · Backend: ayrıca server (`api-voicemeet.samirrhashimov.duckdns.org`) |
+
+## Arxitektur
+
+```
+Brauzer (React)
+   │  1) Backend əlçatandırsa: /api/...
+   ▼
+Express API ──► Firebase Admin (Firestore)
+            ├─► OpenRouter (AI parser)
+            └─► Google Calendar API
+
+   2) Əlçatmazdırsa: frontend birbaşa Firestore + Google Calendar
+```
+
+## API qısa icmalı
+
+Tam interaktiv sənəd: `/api-docs` (Swagger UI). Mənbə: `backend/src/docs/openapi.yaml`.
+
+| Metod | Yol | Auth | Təyinat |
+| --- | --- | --- | --- |
+| GET | `/health` | — | Status və Firestore hazırlığı |
+| POST | `/api/meetings/parse` | — | Mətndən görüş məlumatı çıxarır |
+| POST | `/api/meetings/parse/update` | — | Cavabla çatışmayan sahəni tamamlayır |
+| POST | `/api/meetings/intent` | — | Mesajın niyyətini təyin edir (siyahı, yarat, dəyiş, sil, təsdiq, ləğv) |
+| POST | `/api/meetings` | Calendar token, ID token (opsional) | Görüş yaradır |
+| GET | `/api/meetings` | Firebase ID token | İstifadəçinin görüşləri |
+| GET | `/api/meetings/:id` | Firebase ID token | Bir görüş |
+| PUT | `/api/meetings/:id` | Firebase ID token | Görüşü yeniləyir |
+| DELETE | `/api/meetings/:id` | Firebase ID token | Görüşü silir |
+
+Limitlər: `/api` üçün dəqiqədə 120, `parse` və `intent` endpoint-ləri üçün dəqiqədə 20 sorğu (aşıldıqda `429`).
+
+## Test və keyfiyyət
+
+- Avtomatik testlər: `npm --prefix backend test` (parser, validasiya, API, təhlükəsizlik başlıqları, Swagger) və `npm --prefix frontend test` (parser, Calendar sinxronu, validasiya).
+- Hər dəyişiklik kiçik pull request ilə `main`-ə gedir, birbaşa push olmur.
+- Canlı sayt əl ilə yoxlanılıb: giriş → səsli/mətnli əmr → görüş kartı → təsdiq → Google Calendar → Chat-də görüşlərin siyahısı, redaktəsi və silinməsi.
+- Final yoxlamada tapılıb düzəldilən qüsurlar: redaktə/silmə Google Calendar-a təsir etmirdi; müddət sualına "45" cavabı tanınmırdı; "Leyla" kimi -la/-lə ilə bitən adlar "Ley" kimi kəsilirdi.
+
+## Məlum məhdudiyyətlər
+
+- Səs tanıma brauzerin Web Speech API-sinə bağlıdır; Azərbaycan dilində keyfiyyət brauzerə görə dəyişir (Chrome tövsiyə olunur). Mətnlə giriş həmişə mümkündür.
+- AI parser pulsuz OpenRouter modelindən istifadə edir; cavab gec gələrsə və ya xəta olarsa regex parser işləyir.
+- Google Calendar token-i təxminən bir saat etibarlıdır; bitəndə Calendar yenidən qoşulmalıdır.
+
+## Komanda
+
+- **Samir Hashimov** — repo sahibi, yerləşdirmə (deploy)
+- **Xalid Ahmadov** — backend
+- **Afət Hüseynzadə** — performans (lazy loading), təhlükəsizlik (helmet, rate limit), Calendar sinxronu, Swagger sənədi, test və canlı yoxlama
+- **İsa İbadov**, **Ravan** — komanda üzvləri
 
 ## Struktur
 
@@ -101,5 +198,6 @@ backend Firebase ID tokenini `Authorization: Bearer <token>` başlığı ilə q�
 ## Testlər
 
 ```bash
-npm --prefix backend test   # parser və calendar məntiqi, saat qurşağından asılı deyil
+npm --prefix backend test    # parser, validasiya, API, Swagger; saat qurşağından asılı deyil
+npm --prefix frontend test   # parser, niyyət tanıma, Calendar sinxronu, validasiya
 ```

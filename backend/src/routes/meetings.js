@@ -17,6 +17,7 @@ import {
 } from "../services/meetingValidator.js";
 import { getMissingDetails } from "../services/meetingParser.js";
 import { parseMeetingSmart, updateMeetingSmart } from "../services/aiParser.js";
+import { classifyIntentSmart } from "../services/intentClassifier.js";
 import { optionalAuth, requireAuth } from "../middleware/auth.js";
 
 const router = Router();
@@ -51,6 +52,20 @@ router.post("/parse/update", async (req, res) => {
     missing: getMissingDetails(updated),
     source,
   });
+});
+
+// POST /api/meetings/intent — mesajın niyyətini kontekstlə təyin et.
+// AI aktivdirsə o qərar verir, yoxdursa qayda əsaslı təsnifat qaytarılır.
+router.post("/intent", async (req, res) => {
+  const { text, context } = req.body || {};
+
+  if (!text || !String(text).trim()) {
+    return res.status(400).json({ error: "Əvvəlcə mesajı daxil et." });
+  }
+
+  const result = await classifyIntentSmart(text, context || {});
+
+  return res.json(result);
 });
 
 // POST /api/meetings — Calendar-da görüş yarat, Firestore-da saxla.

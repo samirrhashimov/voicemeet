@@ -1,7 +1,14 @@
 import { useState, useEffect, useRef } from "react";
-import { FiCalendar, FiCheck, FiCopy, FiMic, FiSend } from "react-icons/fi";
+import {
+  FiCalendar,
+  FiCheck,
+  FiCopy,
+  FiEdit2,
+  FiMic,
+  FiSend,
+  FiTrash2,
+} from "react-icons/fi";
 import { toast } from "react-toastify";
-import { Link } from "../router";
 import ChatSidebar from "./ChatSidebar";
 import {
   createChat,
@@ -33,15 +40,46 @@ import {
 } from "../services/calendarEvent";
 
 import {
+  classifyIntentRemote,
   createMeetingRemote,
+  deleteMeetingRemote,
   getMeetingsRemote,
   isBackendUnreachable,
   parseMeetingRemote,
+  updateMeetingByIdRemote,
   updateMeetingRemote,
 } from "../services/api";
 
 import { auth } from "../firebase/config";
-import { getMeetings, saveMeeting } from "../firebase/meetingService";
+import {
+  deleteMeeting,
+  getMeetings,
+  saveMeeting,
+  updateMeeting,
+} from "../firebase/meetingService";
+import {
+  syncCalendarDelete,
+  syncCalendarUpdate,
+} from "../services/calendarSync";
+import {
+  bakuTodayIso,
+  fetchCalendarEvents,
+  formatMeetingsText,
+  getUpcoming,
+  mergeMeetings,
+  normalizeCalendarEvents,
+} from "../services/calendarRead";
+import {
+  CHANGE_LABELS,
+  classifyLocal,
+  describeChanges,
+  findTargetMeeting,
+  formatChangeValue,
+  isListIntent,
+  parseEditChanges,
+  parseMeetingReference,
+} from "../services/chatCommands";
+import { validateMeetingForm } from "../services/validation";
 
 let messageSeq = 0;
 const nextId = () => `msg-${Date.now()}-${messageSeq++}`;
@@ -54,20 +92,42 @@ const EMPTY_CHAT_VIEW = {
   activeId: null,
   pendingField: null,
   skipped: [],
+  pendingAction: null,
+  pendingTargetFor: null,
 };
 
-const LIST_HINTS = [
-  "görüşlərim",
-  "görüşləri",
-  "görüş siyahısı",
-  "siyahını göstər",
-  "upcoming",
-];
+const HELP_TEXT =
+  "Mən görüş köməkçisiyəm. Məs: “Sabah saat 10-da Elvinlə görüş yarat”, “Sabahkı görüşlərim” və ya “2-ci görüşü sil”.";
 
-function isListIntent(text) {
-  const normalized = String(text || "").toLowerCase();
+// Backend əlçatmazdırsa və ya Firestore-u qoşulmayıbsa (503)
+// birbaşa Firestore rejiminə keçirik.
+const shouldUseLocal = (error) =>
+  isBackendUnreachable(error) || error?.status === 503;
 
-  return LIST_HINTS.some((hint) => normalized.includes(hint));
+// Tarix filtrlənmiş siyahının başlığı ("Sabahkı", "Bugünkü" və ya tarix).
+function filterLabels(dateFilter) {
+  if (!dateFilter) return { title: null, emptyText: null };
+
+  const today = bakuTodayIso();
+  const [y, m, d] = today.split("-").map(Number);
+  const tomorrow = new Date(Date.UTC(y, m - 1, d));
+  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+  const tomorrowIso = tomorrow.toISOString().slice(0, 10);
+
+  if (dateFilter === today) {
+    return { title: "Bugünkü görüşlərin", emptyText: "Bu gün görüşün yoxdur." };
+  }
+
+  if (dateFilter === tomorrowIso) {
+    return { title: "Sabahkı görüşlərin", emptyText: "Sabah görüşün yoxdur." };
+  }
+
+  const when = formatAzDate(dateFilter);
+
+  return {
+    title: `Görüşlərin — ${when}`,
+    emptyText: `${when} görüşün yoxdur.`,
+  };
 }
 
 function Chat({
@@ -99,6 +159,8 @@ function Chat({
   const activeId = chat.activeId;
   const pendingField = chat.pendingField;
   const skipped = chat.skipped;
+  const pendingAction = chat.pendingAction ?? null;
+  const pendingTargetFor = chat.pendingTargetFor ?? null;
 
   const makeSetter = (key) => (updater) =>
     setStore((prev) => {
@@ -125,6 +187,8 @@ function Chat({
   const setActiveId = makeSetter("activeId");
   const setPendingField = makeSetter("pendingField");
   const setSkipped = makeSetter("skipped");
+  const setPendingAction = makeSetter("pendingAction");
+  const setPendingTargetFor = makeSetter("pendingTargetFor");
 
   // Hər dəyişiklikdə yadda saxla (keçmiş bağlıdırsa yalnız sessiyaya).
   useEffect(() => {
@@ -210,6 +274,7 @@ function Chat({
     setActiveId(null);
     setPendingField(null);
     setSkipped([]);
+    setPendingTargetFor(null);
   };
 
   // Platforma ilə fiziki ünvan bir-birini istisna edir — son deyilən qalır.
@@ -336,7 +401,8 @@ function Chat({
     }
   };
 
-  // Göndər: yeni əmr, dəqiqləşdirmə cavabı və ya siyahı istəyi
+  // Göndər: təsdiq kartı, yaratma axını və ya AI/lokal təsnifatla yönləndirmə.
+  // "Görüşü ləğv et" silmədir — təsnifat ləğv sözündən əvvəl yoxlanılır.
   const handleSend = async (rawText) => {
     const text = String(rawText ?? input).trim();
 
@@ -352,22 +418,88 @@ function Chat({
 
     const hasFlow = Boolean(meetingDetails);
 
-    if (hasFlow && isCancelIntent(text)) {
+    if (pendingAction) {
+      if (isCancelIntent(text)) {
+        cancelPendingAction();
+      } else if (isConfirmIntent(text)) {
+        await confirmPendingAction();
+      } else if (pendingAction.type === "edit") {
+        await updatePendingEdit(text);
+      } else {
+        pushMessage({
+          role: "assistant",
+          kind: "text",
+          text: "Silməni təsdiqləmək üçün “bəli”, imtina üçün “ləğv et” yazın.",
+        });
+      }
+    } else if (hasFlow && isCancelIntent(text)) {
       cancelMeeting();
     } else if (!hasFlow && isCancelIntent(text)) {
+      setPendingTargetFor(null);
       pushMessage({
         role: "assistant",
         kind: "text",
         text: "Hazırda yaradılan görüş yoxdur.",
       });
+    } else if (!hasFlow) {
+      await handleClassified(text);
     } else if (isListIntent(text)) {
-      await showMeetings();
-    } else if (hasFlow && pendingField) {
+      const { dateFilter } = classifyLocal(text);
+      await showMeetings(dateFilter);
+    } else if (pendingField) {
       await submitAnswer(text);
-    } else if (hasFlow) {
-      await submitCorrection(text);
     } else {
-      await analyzeCommand(text);
+      await submitCorrection(text);
+    }
+  };
+
+  // Niyyət təsnifatı: əvvəlcə AI (kontekstlə), alınmasa lokal qaydalar.
+  const classifyWithContext = async (text) => {
+    const lastAssistant = [...messages]
+      .reverse()
+      .find((item) => item.role === "assistant" && item.text)?.text;
+    const context = {
+      lastAssistant: lastAssistant ? lastAssistant.slice(0, 400) : null,
+      awaitingTarget: pendingTargetFor,
+    };
+
+    try {
+      const remote = await classifyIntentRemote(text, context);
+      if (remote?.intent) return remote;
+    } catch {
+      // Backend əlçatmazdır — lokal qaydalara keçirik.
+    }
+
+    return classifyLocal(text, context);
+  };
+
+  // Sərbəst mesaj: niyyətə görə siyahı/dəyiş/sil/yarat/kömək.
+  const handleClassified = async (text) => {
+    setIsWorking(true);
+
+    try {
+      const cls = await classifyWithContext(text);
+
+      if (cls.intent === "list") {
+        await showMeetings(cls.dateFilter);
+      } else if (cls.intent === "delete") {
+        await handleDeleteRequest(text, cls);
+      } else if (cls.intent === "edit") {
+        await handleEditRequest(text, cls);
+      } else if (cls.intent === "cancel") {
+        setPendingTargetFor(null);
+        pushMessage({
+          role: "assistant",
+          kind: "text",
+          text: "Hazırda yaradılan görüş yoxdur.",
+        });
+      } else if (cls.intent === "other") {
+        pushMessage({ role: "assistant", kind: "text", text: HELP_TEXT });
+      } else {
+        await analyzeCommand(text);
+      }
+    } finally {
+      setIsWorking(false);
     }
   };
 
@@ -375,6 +507,7 @@ function Chat({
   // Kart göstərilmir — çatışmayanlar tək-tək soruşulur.
   const analyzeCommand = async (command) => {
     setIsWorking(true);
+    setPendingTargetFor(null);
 
     try {
       let details;
@@ -817,28 +950,73 @@ function Chat({
     }
   };
 
-  // Görüş siyahısını chat-a gətirmək
-  const showMeetings = async () => {
+  // Yaddaş + Google Təqvim birləşmiş siyahısı (təkrarlar çıxılır).
+  const loadUnifiedMeetings = async () => {
+    let dbMeetings;
+
+    try {
+      const idToken = await auth.currentUser?.getIdToken();
+      ({ meetings: dbMeetings } = await getMeetingsRemote(idToken));
+    } catch (backendError) {
+      if (!shouldUseLocal(backendError)) {
+        throw backendError;
+      }
+
+      dbMeetings = await getMeetings();
+    }
+
+    let calendarMeetings = [];
+    let calendarError = null;
+
+    if (accessToken) {
+      try {
+        const items = await fetchCalendarEvents(accessToken, {
+          maxResults: 20,
+        });
+        calendarMeetings = normalizeCalendarEvents(items);
+      } catch (err) {
+        calendarError = err.message;
+      }
+    }
+
+    const merged = mergeMeetings(dbMeetings, calendarMeetings);
+
+    return { upcoming: getUpcoming(merged), calendarError };
+  };
+
+  // Yaxınlaşan görüşləri chat-a yazmaq: nömrəli mətn + kart.
+  // dateFilter varsa ("sabahkı") yalnız o gün göstərilir.
+  const showMeetings = async (dateFilter = null) => {
     setIsWorking(true);
 
     try {
-      let data;
+      const { upcoming, calendarError } = await loadUnifiedMeetings();
+      const list = dateFilter
+        ? upcoming.filter((meeting) => meeting.date === dateFilter)
+        : upcoming;
+      const { title, emptyText } = filterLabels(dateFilter);
 
-      try {
-        const idToken = await auth.currentUser?.getIdToken();
-        ({ meetings: data } = await getMeetingsRemote(idToken));
-      } catch (backendError) {
-        if (
-          !isBackendUnreachable(backendError) &&
-          backendError.status !== 503
-        ) {
-          throw backendError;
-        }
+      pushMessage({
+        role: "assistant",
+        kind: "text",
+        text: formatMeetingsText(list, {
+          calendarConnected: Boolean(accessToken),
+          title: title ? `${title} (${list.length})` : null,
+          emptyText,
+        }),
+      });
 
-        data = await getMeetings();
+      if (list.length > 0) {
+        pushMessage({ role: "assistant", kind: "meetings", meetings: list });
       }
 
-      pushMessage({ role: "assistant", kind: "meetings", meetings: data });
+      if (calendarError) {
+        pushMessage({
+          role: "assistant",
+          kind: "text",
+          text: `Qeyd: Təqvimdən oxumaq alınmadı (${calendarError}) — yaddaşdakı siyahı göstərilir.`,
+        });
+      }
     } catch (err) {
       pushMessage({
         role: "assistant",
@@ -850,7 +1028,315 @@ function Chat({
     }
   };
 
-  const answering = Boolean(meetingDetails && pendingField);
+  // Düzəliş istəyi: hədəf tapılır, dəyişiklik çıxarılır, təsdiq kartı çıxır.
+  const handleEditRequest = async (text, cls = null) => {
+    setIsWorking(true);
+
+    try {
+      const { upcoming } = await loadUnifiedMeetings();
+
+      if (upcoming.length === 0) {
+        setPendingTargetFor(null);
+        pushMessage({
+          role: "assistant",
+          kind: "text",
+          text: "Dəyişmək üçün yaxınlaşan görüş tapılmadı.",
+        });
+        return;
+      }
+
+      const ref = parseMeetingReference(text);
+      if (cls?.targetIndex) ref.index = cls.targetIndex;
+      if (cls?.targetLast) ref.last = true;
+      const { meeting, candidates } = findTargetMeeting(upcoming, ref);
+
+      if (!meeting) {
+        setPendingTargetFor("edit");
+        pushMessage({
+          role: "assistant",
+          kind: "text",
+          text:
+            candidates.length > 1
+              ? `Bir neçə uyğun görüş var — nömrə ilə dəqiqləşdirin:\n${formatMeetingsText(upcoming, { calendarConnected: Boolean(accessToken) })}`
+              : `Hansı görüşü dəyişim?\n${formatMeetingsText(upcoming, { calendarConnected: Boolean(accessToken) })}`,
+        });
+        return;
+      }
+
+      setPendingTargetFor(null);
+
+      const changes = parseEditChanges(text, meeting);
+
+      if (Object.keys(changes).length === 0) {
+        setPendingAction({ type: "edit", meeting, changes: {} });
+        pushMessage({
+          role: "assistant",
+          kind: "text",
+          text: `“${meeting.title || "Görüş"}” görüşündə nəyi dəyişim? Məs: tarix, saat, müddət, iştirakçı və ya məkan.`,
+          stoppable: true,
+        });
+        return;
+      }
+
+      setPendingAction({ type: "edit", meeting, changes });
+      pushActionConfirm("edit-confirm", { meeting, changes });
+    } catch (err) {
+      pushMessage({
+        role: "assistant",
+        kind: "error",
+        text: err.message || "Görüşləri yükləmək mümkün olmadı.",
+      });
+    } finally {
+      setIsWorking(false);
+    }
+  };
+
+  // Silmə istəyi: hədəf tapılır, təsdiq kartı çıxır.
+  const handleDeleteRequest = async (text, cls = null) => {
+    setIsWorking(true);
+
+    try {
+      const { upcoming } = await loadUnifiedMeetings();
+
+      if (upcoming.length === 0) {
+        setPendingTargetFor(null);
+        pushMessage({
+          role: "assistant",
+          kind: "text",
+          text: "Silmək üçün yaxınlaşan görüş tapılmadı.",
+        });
+        return;
+      }
+
+      const ref = parseMeetingReference(text);
+      if (cls?.targetIndex) ref.index = cls.targetIndex;
+      if (cls?.targetLast) ref.last = true;
+      const { meeting, candidates } = findTargetMeeting(upcoming, ref);
+
+      if (!meeting) {
+        setPendingTargetFor("delete");
+        pushMessage({
+          role: "assistant",
+          kind: "text",
+          text:
+            candidates.length > 1
+              ? `Bir neçə uyğun görüş var — nömrə ilə dəqiqləşdirin:\n${formatMeetingsText(upcoming, { calendarConnected: Boolean(accessToken) })}`
+              : `Hansı görüşü silim?\n${formatMeetingsText(upcoming, { calendarConnected: Boolean(accessToken) })}`,
+        });
+        return;
+      }
+
+      setPendingTargetFor(null);
+      setPendingAction({ type: "delete", meeting });
+      pushActionConfirm("delete-confirm", { meeting });
+    } catch (err) {
+      pushMessage({
+        role: "assistant",
+        kind: "error",
+        text: err.message || "Görüşləri yükləmək mümkün olmadı.",
+      });
+    } finally {
+      setIsWorking(false);
+    }
+  };
+
+  // Düzəliş/silmə təsdiq kartı — köhnə kart varsa köhnəlir.
+  const pushActionConfirm = (kind, payload) => {
+    if (activeId) {
+      updateMessage(activeId, { status: "superseded" });
+    }
+
+    const id = nextId();
+
+    setMessages((prev) => [
+      ...prev,
+      { id, role: "assistant", kind, ...payload, status: "active" },
+    ]);
+    setActiveId(id);
+  };
+
+  // Təsdiq gözləyən düzəlişə əlavə mətn: dəyişikliklər birləşir.
+  const updatePendingEdit = async (text) => {
+    const { meeting, changes } = pendingAction;
+    const more = parseEditChanges(text, meeting);
+    const merged = { ...changes };
+
+    for (const [field, value] of Object.entries(more)) {
+      if ((value ?? null) === (meeting[field] ?? null)) {
+        delete merged[field];
+      } else {
+        merged[field] = value;
+      }
+    }
+
+    if (Object.keys(merged).length === 0) {
+      pushMessage({
+        role: "assistant",
+        kind: "text",
+        text: "Başa düşmədim — nəyi dəyişim? Məs: “saat 5-ə keçir” və ya “müddəti 45 dəqiqə et”.",
+        stoppable: true,
+      });
+      return;
+    }
+
+    setPendingAction({ type: "edit", meeting, changes: merged });
+    pushActionConfirm("edit-confirm", { meeting, changes: merged });
+  };
+
+  // Siyahıdakı sil düyməsi: mətnsiz birbaşa təsdiq kartı çıxarır.
+  const requestDeleteMeeting = (meeting) => {
+    if (!meeting || isWorking) return;
+
+    if (pendingAction || meetingDetails) {
+      toast.info("Əvvəlcə hazırkı əməliyyatı bitir.");
+      return;
+    }
+
+    setPendingAction({ type: "delete", meeting });
+    pushActionConfirm("delete-confirm", { meeting });
+  };
+
+  const cancelPendingAction = () => {
+    if (!pendingAction) return;
+    if (activeId) {
+      updateMessage(activeId, { status: "cancelled" });
+    }
+    pushMessage({
+      role: "assistant",
+      kind: "text",
+      text:
+        pendingAction.type === "delete"
+          ? "Silmə ləğv edildi."
+          : "Düzəliş ləğv edildi.",
+    });
+    setPendingAction(null);
+  };
+
+  // Təsdiqlənmiş düzəliş/silməni tətbiq etmək (yaddaş + təqvim).
+  const confirmPendingAction = async () => {
+    if (!pendingAction || isWorking) return;
+
+    const action = pendingAction;
+
+    if (action.type === "edit") {
+      const changes = action.changes || {};
+
+      if (Object.keys(changes).length === 0) {
+        pushMessage({
+          role: "assistant",
+          kind: "text",
+          text: "Dəyişiklik yoxdur — nəyi dəyişim?",
+          stoppable: true,
+        });
+        return;
+      }
+
+      const validationError = validateMeetingForm({
+        ...action.meeting,
+        ...changes,
+      });
+
+      if (validationError) {
+        pushMessage({
+          role: "assistant",
+          kind: "error",
+          text: validationError,
+        });
+        return;
+      }
+    }
+
+    setIsWorking(true);
+
+    try {
+      const calendarOnly = action.meeting.source === "calendar";
+
+      if (action.type === "edit") {
+        if (!calendarOnly) {
+          try {
+            const idToken = await auth.currentUser?.getIdToken();
+            await updateMeetingByIdRemote(
+              action.meeting.id,
+              action.changes,
+              idToken
+            );
+          } catch (backendError) {
+            if (!shouldUseLocal(backendError)) {
+              throw backendError;
+            }
+
+            await updateMeeting(action.meeting.id, action.changes);
+          }
+        }
+
+        const sync = await syncCalendarUpdate(action.meeting, action.changes);
+
+        if (activeId) {
+          updateMessage(activeId, { status: "done" });
+        }
+
+        const summary = describeChanges(action.changes);
+        let text = `“${action.meeting.title || "Görüş"}” yeniləndi${summary ? `: ${summary}` : "."}`;
+
+        if (sync.status === "no-token" || sync.status === "error") {
+          text += ` ${sync.message || "Təqvimdəki tədbir dəyişmədi."}`;
+        }
+
+        pushMessage({ role: "assistant", kind: "text", text });
+        toast.success("Görüş yeniləndi.");
+      } else {
+        if (!calendarOnly) {
+          try {
+            const idToken = await auth.currentUser?.getIdToken();
+            await deleteMeetingRemote(action.meeting.id, idToken);
+          } catch (backendError) {
+            if (!shouldUseLocal(backendError)) {
+              throw backendError;
+            }
+
+            await deleteMeeting(action.meeting.id);
+          }
+        }
+
+        const sync = await syncCalendarDelete(action.meeting);
+
+        if (activeId) {
+          updateMessage(activeId, { status: "done" });
+        }
+
+        let text = `“${action.meeting.title || "Görüş"}” silindi.`;
+
+        if (sync.status === "no-token" || sync.status === "error") {
+          text += ` ${sync.message || "Təqvimdəki tədbiri əl ilə silin."}`;
+        }
+
+        pushMessage({ role: "assistant", kind: "text", text });
+        toast.success("Görüş silindi.");
+      }
+
+      setPendingAction(null);
+    } catch (err) {
+      pushMessage({
+        role: "assistant",
+        kind: "error",
+        text: err.message || "Əməliyyatı yerinə yetirmək mümkün olmadı.",
+      });
+    } finally {
+      setIsWorking(false);
+    }
+  };
+
+  const answering = Boolean(
+    (meetingDetails && pendingField) || pendingAction || pendingTargetFor
+  );
+
+  const handleStop = () => {
+    if (pendingAction) {
+      cancelPendingAction();
+    } else {
+      cancelMeeting();
+    }
+  };
 
   const renderComposer = () => (
     <div className="composer">
@@ -919,6 +1405,10 @@ function Chat({
               isLatest={index === messages.length - 1}
               onConfirm={confirmMeeting}
               onCancel={cancelMeeting}
+              onStop={handleStop}
+              onConfirmAction={confirmPendingAction}
+              onCancelAction={cancelPendingAction}
+              onDeleteMeeting={requestDeleteMeeting}
             />
           ))}
 
@@ -994,10 +1484,25 @@ function messageToText(message) {
   if (message.kind === "meetings" && message.meetings) {
     return message.meetings
       .map(
-        (m) =>
-          `• ${m.title || "Görüş"} — ${m.date}, ${m.time}${m.duration ? ` (${m.duration} dəq)` : ""}`
+        (m, index) =>
+          `${index + 1}. ${m.title || "Görüş"} — ${m.date}${m.time ? `, ${m.time}` : ""}${m.duration ? ` (${m.duration} dəq)` : ""}`
       )
       .join("\n");
+  }
+
+  if (message.kind === "edit-confirm" && message.meeting) {
+    const rows = Object.entries(message.changes || {}).map(
+      ([field, value]) =>
+        `${CHANGE_LABELS[field] || field}: ${formatChangeValue(field, message.meeting[field])} → ${formatChangeValue(field, value)}`
+    );
+    return ["Düzəliş təsdiqi", message.meeting.title || "Görüş", ...rows].join(
+      "\n"
+    );
+  }
+
+  if (message.kind === "delete-confirm" && message.meeting) {
+    const m = message.meeting;
+    return `Silmə təsdiqi\n${m.title || "Görüş"} — ${m.date}${m.time ? `, ${m.time}` : ""}`;
   }
 
   return "";
@@ -1039,6 +1544,10 @@ function ChatMessage({
   isLatest,
   onConfirm,
   onCancel,
+  onStop,
+  onConfirmAction,
+  onCancelAction,
+  onDeleteMeeting,
 }) {
   if (message.role === "user") {
     return (
@@ -1058,13 +1567,13 @@ function ChatMessage({
   if (message.kind === "text") {
     return (
       <div className="msg assistant">
-        <p>{message.text}</p>
+        <p style={{ whiteSpace: "pre-line" }}>{message.text}</p>
         <div className="msg-actions">
           {message.stoppable && isLatest && (
             <button
               type="button"
               className="stop-link"
-              onClick={onCancel}
+              onClick={onStop}
               disabled={isWorking}
             >
               Ləğv et
@@ -1094,6 +1603,41 @@ function ChatMessage({
     );
   }
 
+  if (message.kind === "edit-confirm") {
+    return (
+      <div className="msg assistant">
+        <EditConfirmCard
+          meeting={message.meeting}
+          changes={message.changes}
+          status={message.status}
+          isWorking={isWorking}
+          onConfirm={onConfirmAction}
+          onCancel={onCancelAction}
+        />
+        <div className="msg-actions">
+          <CopyButton text={messageToText(message)} />
+        </div>
+      </div>
+    );
+  }
+
+  if (message.kind === "delete-confirm") {
+    return (
+      <div className="msg assistant">
+        <DeleteConfirmCard
+          meeting={message.meeting}
+          status={message.status}
+          isWorking={isWorking}
+          onConfirm={onConfirmAction}
+          onCancel={onCancelAction}
+        />
+        <div className="msg-actions">
+          <CopyButton text={messageToText(message)} />
+        </div>
+      </div>
+    );
+  }
+
   if (message.kind === "result") {
     return (
       <div className="msg assistant">
@@ -1112,7 +1656,11 @@ function ChatMessage({
   if (message.kind === "meetings") {
     return (
       <div className="msg assistant">
-        <MeetingsCard meetings={message.meetings} />
+        <MeetingsCard
+          meetings={message.meetings}
+          disabled={isWorking}
+          onDelete={onDeleteMeeting}
+        />
         {message.meetings?.length > 0 && (
           <div className="msg-actions">
             <CopyButton text={messageToText(message)} />
@@ -1219,6 +1767,167 @@ function ConfirmCard({
   );
 }
 
+function EditConfirmCard({
+  meeting,
+  changes,
+  status,
+  isWorking,
+  onConfirm,
+  onCancel,
+}) {
+  const live = status === "active";
+  const entries = Object.entries(changes || {});
+
+  return (
+    <div className="msg assistant">
+      <div className="card">
+        <div className="card-head">
+          <span className="card-icon">
+            <FiEdit2 />
+          </span>
+          <h3>Düzəlişi təsdiqlə</h3>
+          {status === "done" && (
+            <span className="status-pill created">YENİLƏNDİ</span>
+          )}
+          {status === "cancelled" && (
+            <span className="status-pill demo">LƏĞV EDİLDİ</span>
+          )}
+        </div>
+
+        <p className="confirm-title">{meeting?.title || "Görüş"}</p>
+
+        <table className="confirm-table">
+          <tbody>
+            {entries.map(([field, value]) => (
+              <tr key={field}>
+                <th scope="row">{CHANGE_LABELS[field] || field}</th>
+                <td>
+                  {formatChangeValue(field, meeting?.[field])}
+                  {" → "}
+                  <strong>{formatChangeValue(field, value)}</strong>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        {live ? (
+          <div className="confirm-foot">
+            <p className="hint">
+              Təsdiqləsən həm yaddaşda, həm də Google Təqvimdə yenilənəcək.
+            </p>
+            <button
+              className="btn btn-primary btn-block"
+              onClick={onConfirm}
+              disabled={isWorking}
+            >
+              {isWorking && (
+                <span className="btn-spinner" aria-hidden="true" />
+              )}
+              Təsdiqlə
+            </button>
+            <button className="btn-text" onClick={onCancel} disabled={isWorking}>
+              Ləğv et
+            </button>
+          </div>
+        ) : (
+          <p className="hint">
+            {status === "done"
+              ? "Təsdiqləndi."
+              : status === "superseded"
+                ? "Köhnəlib."
+                : "Ləğv edildi."}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function DeleteConfirmCard({
+  meeting,
+  status,
+  isWorking,
+  onConfirm,
+  onCancel,
+}) {
+  const live = status === "active";
+
+  return (
+    <div className="msg assistant">
+      <div className="card">
+        <div className="card-head">
+          <span className="card-icon danger">
+            <FiTrash2 />
+          </span>
+          <h3>Silməni təsdiqlə</h3>
+          {status === "done" && (
+            <span className="status-pill demo">SİLİNDİ</span>
+          )}
+          {status === "cancelled" && (
+            <span className="status-pill demo">LƏĞV EDİLDİ</span>
+          )}
+        </div>
+
+        <p className="confirm-title">{meeting?.title || "Görüş"}</p>
+
+        <table className="confirm-table">
+          <tbody>
+            <tr>
+              <th scope="row">Tarix</th>
+              <td>{formatAzDate(meeting?.date)}</td>
+            </tr>
+            {meeting?.time && (
+              <tr>
+                <th scope="row">Saat</th>
+                <td>{formatTimeRange(meeting.time, meeting.duration)}</td>
+              </tr>
+            )}
+            {meeting?.participant && (
+              <tr>
+                <th scope="row">İştirakçı</th>
+                <td>{meeting.participant}</td>
+              </tr>
+            )}
+            {(meeting?.location || meeting?.platform) && (
+              <tr>
+                <th scope="row">Məkan</th>
+                <td>{meeting.location || meeting.platform}</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+
+        {live ? (
+          <div className="confirm-foot">
+            <button
+              className="btn btn-danger btn-block"
+              onClick={onConfirm}
+              disabled={isWorking}
+            >
+              {isWorking && (
+                <span className="btn-spinner" aria-hidden="true" />
+              )}
+              Bəli, sil
+            </button>
+            <button className="btn-text" onClick={onCancel} disabled={isWorking}>
+              Ləğv et
+            </button>
+          </div>
+        ) : (
+          <p className="hint">
+            {status === "done"
+              ? "Silindi."
+              : status === "superseded"
+                ? "Köhnəlib."
+                : "Ləğv edildi."}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function ResultCard({ event, meta, details }) {
   return (
     <div className="msg assistant">
@@ -1304,9 +2013,6 @@ function ResultCard({ event, meta, details }) {
           </tbody>
         </table>
 
-        {details?.location && !event.hangoutLink && (
-          <p className="hint">Fiziki görüş — onlayn link yoxdur.</p>
-        )}
         {!event.hangoutLink && !details?.location && (
           <p className="hint">Google Meet linki hələ yaradılır və ya mövcud deyil.</p>
         )}
@@ -1318,27 +2024,10 @@ function ResultCard({ event, meta, details }) {
   );
 }
 
-function MeetingsCard({ meetings }) {
-  const today = new Date();
+function MeetingsCard({ meetings, disabled, onDelete }) {
+  const list = meetings || [];
 
-  const upcoming = (meetings || [])
-    .filter((meeting) => {
-      const meetingDate = new Date(`${meeting.date}T${meeting.time}:00+04:00`);
-
-      return meetingDate >= today;
-    })
-    .sort((a, b) => `${a.date}T${a.time}`.localeCompare(`${b.date}T${b.time}`));
-
-  const recent = [...(meetings || [])]
-    .sort((a, b) => {
-      const timeA = a.createdAt?.toMillis?.() ?? a.createdAt ?? 0;
-      const timeB = b.createdAt?.toMillis?.() ?? b.createdAt ?? 0;
-
-      return timeB - timeA;
-    })
-    .slice(0, 5);
-
-  if (!meetings || meetings.length === 0) {
+  if (list.length === 0) {
     return (
       <div className="msg assistant">
         <div className="card">
@@ -1361,57 +2050,65 @@ function MeetingsCard({ meetings }) {
           <span className="card-icon">
             <FiCalendar />
           </span>
-          <h3>Görüşlərim ({meetings.length})</h3>
+          <h3>Yaxınlaşan görüşlər ({list.length})</h3>
         </div>
 
-        <p className="hint">Yaxınlaşan görüşlər</p>
-        {upcoming.length === 0 ? (
-          <p className="hint">Yaxınlaşan görüş yoxdur.</p>
-        ) : (
-          <div className="meeting-list">
-            {upcoming.slice(0, 5).map((meeting) => (
-              <MeetingRow key={meeting.id} meeting={meeting} />
-            ))}
-          </div>
-        )}
-
-        <p className="hint">Son fəaliyyət</p>
         <div className="meeting-list">
-          {recent.map((meeting) => (
-            <MeetingRow key={meeting.id} meeting={meeting} />
+          {list.map((meeting, index) => (
+            <MeetingRow
+              key={meeting.id}
+              index={index}
+              meeting={meeting}
+              disabled={disabled}
+              onDelete={onDelete}
+            />
           ))}
         </div>
-
-        <p>
-          <Link to="/meetings">Hamısını gör, düzəliş et və ya sil →</Link>
-        </p>
       </div>
     </div>
   );
 }
 
-function MeetingRow({ meeting }) {
+function MeetingRow({ index, meeting, disabled, onDelete }) {
   return (
     <div className="meeting-item">
-      <strong>
-        {meeting.title || `${meeting.participant || "İştirakçı"} ilə görüş`}
-        {meeting.status && (
-          <span
-            className={`status-pill ${meeting.status === "demo" ? "demo" : "created"}`}
+      <div className="meeting-item-head">
+        <strong>
+          {index + 1}.{" "}
+          {meeting.title || `${meeting.participant || "İştirakçı"} ilə görüş`}
+          {meeting.source === "calendar" && (
+            <span className="status-pill demo">TƏQVİM</span>
+          )}
+          {meeting.status === "demo" && (
+            <span className="status-pill demo">DEMO</span>
+          )}
+        </strong>
+        {onDelete && (
+          <button
+            type="button"
+            className="meeting-del"
+            onClick={() => onDelete(meeting)}
+            disabled={disabled}
+            title="Görüşü sil"
           >
-            {meeting.status === "demo" ? "DEMO" : "YARADILDI"}
-          </span>
+            <FiTrash2 />
+          </button>
         )}
-      </strong>
+      </div>
       <span>
-        {meeting.date}, {meeting.time}
+        {meeting.date}
+        {meeting.time ? `, ${meeting.time}` : ""}
         {meeting.duration ? ` (${meeting.duration} dəq)` : ""}
       </span>
-      <span>
-        {meeting.participant}
-        {meeting.email ? ` (${meeting.email})` : ""}
-      </span>
-      <span>{meeting.location || meeting.platform || ""}</span>
+      {(meeting.participant || meeting.email) && (
+        <span>
+          {meeting.participant}
+          {meeting.email ? ` (${meeting.email})` : ""}
+        </span>
+      )}
+      {(meeting.location || meeting.platform) && (
+        <span>{meeting.location || meeting.platform}</span>
+      )}
       {meeting.meetLink && (
         <a href={meeting.meetLink} target="_blank" rel="noopener noreferrer">
           Görüşə qoşul

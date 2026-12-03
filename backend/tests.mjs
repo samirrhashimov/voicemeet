@@ -1,5 +1,11 @@
 import { createApp } from "./src/app.js";
 import { parseMeetingSmart } from "./src/services/aiParser.js";
+import {
+  classifyIntentRules,
+  classifyIntentSmart,
+  normalizeAz,
+  parseDateFilter,
+} from "./src/services/intentClassifier.js";
 import { validateMeetingDetails } from "./src/services/meetingValidator.js";
 import {
   buildCalendarEventBody,
@@ -120,11 +126,14 @@ check("no-participant.platform", d4b.platform, "Google Meet");
 const d4c = parseMeetingRequest("sabah saat 10:00-da Şahinlə 30 dəqiqəlik zoom görüş yarat");
 check("az-letter.name", d4c.participant, "Şahin");
 
-// 5. Event gövdəsi: attendees + Meet
-// Real saata baxan kod (buildCalendarEventBody) üçün tarix uzaq gələcəkdə olmalıdır, yoxsa test vaxt keçdikcə sınır.
+// 5. Event gövdəsi: attendees + Meet. Tarix həmişə gələcəkdə olmalıdır
+// (keçmiş tarixə event qurmaq istisna atır), ona görə dinamik seçilir.
+const FUTURE_DATE = new Date(Date.now() + 30 * 24 * 3600 * 1000)
+  .toISOString()
+  .slice(0, 10);
 const body = buildCalendarEventBody({
   title: "Aysel ilə görüş",
-  date: "2030-12-03",
+  date: FUTURE_DATE,
   time: "10:30",
   duration: 45,
   participant: "Aysel",
@@ -139,7 +148,7 @@ check("event.timezone", body.start.timeZone, "Asia/Baku");
 // 6. Fiziki görüşdə Meet linki yoxdur, location var
 const bodyPhysical = buildCalendarEventBody({
   title: "Görüş",
-  date: "2030-12-03",
+  date: FUTURE_DATE,
   time: "10:30",
   duration: 30,
   participant: "Tural",
@@ -153,7 +162,7 @@ check("physical.no-conference", bodyPhysical.conferenceData, undefined);
 // 7. Demo event
 const demo = buildDemoEvent({
   title: "Aysel ilə görüş",
-  date: "2030-12-03",
+  date: FUTURE_DATE,
   time: "10:30",
   duration: 45,
   participant: "Aysel",
@@ -232,9 +241,86 @@ const allMissing = getMissingDetails({});
 check("ctx.order-first", allMissing[0], "Görüş hansı tarixdə olacaq?");
 check("ctx.order-last", allMissing[allMissing.length - 1], "İştirakçının e-poçt ünvanı nədir? (dəvət üçün)");
 
-// 10. HTTP: validasiya və auth (Firestore tələb olunmur)
+// 9d. Niyyət təsnifatı (qaydalar). NOW: Bakıda 2026-11-29.
+check("norm.az", normalizeAz("Sabahkı Görüşlərim"), "sabahki goruslerim");
+check("norm.dotted-i", normalizeAz("İştirakçı"), "istirakci");
+check("filter.tomorrow", parseDateFilter("sabahki goruslerim", NOW), "2026-11-30");
+check("filter.today", parseDateFilter("bugünkü görüşlərim", NOW), "2026-11-29");
+check("filter.day-after", parseDateFilter("birisi günkü görüşlər", NOW), "2026-12-01");
+check("filter.explicit", parseDateFilter("5 dekabr görüşləri", NOW), "2026-12-05");
+check("filter.none", parseDateFilter("görüşlərim", NOW), null);
+
+const cls = (text, context) => classifyIntentRules(text, context || {}, NOW);
+check("intent.list-ascii", cls("sabahki goruslerim").intent, "list");
+check("intent.list-az", cls("sabahkı görüşlərim").intent, "list");
+check("intent.list-filter", cls("sabahki goruslerim").dateFilter, "2026-11-30");
+check("intent.edit", cls("2-ci görüşü saat 5-ə keçir").intent, "edit");
+check("intent.edit-index", cls("2-ci görüşü saat 5-ə keçir").targetIndex, 2);
+check("intent.delete", cls("Aysellə görüşü sil").intent, "delete");
+check("intent.delete-tehsil", cls("təhsil haqqında görüş"), { intent: "create", dateFilter: null, targetIndex: null, targetLast: false, source: "rules" });
+check("intent.create", cls("Sabah saat 10-da Elvinlə görüş təyin et").intent, "create");
+check("intent.other", cls("salam").intent, "other");
+check("intent.awaiting-ordinal", cls("2-ci", { awaitingTarget: "delete" }).intent, "delete");
+check("intent.awaiting-name", cls("Aysel", { awaitingTarget: "edit" }).intent, "edit");
+check("intent.awaiting-new", cls("Sabah saat 10-da görüş yarat", { awaitingTarget: "delete" }).intent, "create");
+check("intent.awaiting-list", cls("görüşlərim", { awaitingTarget: "delete" }).intent, "list");
+check("intent.confirm-ctx", cls("bəli", { pendingAction: true }).intent, "confirm");
+check("intent.cancel-ctx", cls("ləğv et", { pendingAction: true }).intent, "cancel");
+
+// AI təsnifatı (fetch və açar müvəqqəti saxtalaşdırılır)
+{
+  const realFetch = globalThis.fetch;
+  const hadKey = process.env.OPENROUTER_API_KEY;
+  process.env.OPENROUTER_API_KEY = "test-key";
+  globalThis.fetch = async () => ({
+    ok: true,
+    json: async () => ({
+      choices: [{ message: { content: '{"intent":"list","dateFilter":"2026-11-30","targetIndex":null,"targetLast":false}' } }],
+    }),
+  });
+  try {
+    const smart = await classifyIntentSmart("sabahki goruslerim", {}, NOW);
+    check("intent.ai-source", smart.source, "ai");
+    check("intent.ai-intent", smart.intent, "list");
+    check("intent.ai-filter", smart.dateFilter, "2026-11-30");
+  } finally {
+    globalThis.fetch = realFetch;
+    if (hadKey === undefined) delete process.env.OPENROUTER_API_KEY;
+    else process.env.OPENROUTER_API_KEY = hadKey;
+  }
+}
+{
+  // AI cavabı yararsızdırsa qaydalara qayıdır
+  const realFetch = globalThis.fetch;
+  const hadKey = process.env.OPENROUTER_API_KEY;
+  process.env.OPENROUTER_API_KEY = "test-key";
+  globalThis.fetch = async () => ({
+    ok: true,
+    json: async () => ({ choices: [{ message: { content: "not json" } }] }),
+  });
+  try {
+    const smart = await classifyIntentSmart("sabahki goruslerim", {}, NOW);
+    check("intent.ai-fallback", [smart.source, smart.intent], ["rules", "list"]);
+  } finally {
+    globalThis.fetch = realFetch;
+    if (hadKey === undefined) delete process.env.OPENROUTER_API_KEY;
+    else process.env.OPENROUTER_API_KEY = hadKey;
+  }
+}
+
+// 10. HTTP: validasiya və auth (Firestore tələb olunmur).
+// Mühit TCP dinləməyə icazə vermirsə (sandbox) bu bölmə keçilir.
 const server = createApp().listen(0);
-const base = `http://localhost:${server.address().port}`;
+await new Promise((resolve) => {
+  server.on("listening", resolve);
+  server.on("error", resolve);
+});
+const HTTP_UP = server.listening;
+if (!HTTP_UP) {
+  console.log("SKIP  http.* (mühit TCP dinləməyə icazə vermir)");
+}
+const base = `http://localhost:${HTTP_UP ? server.address().port : 0}`;
+if (HTTP_UP) {
 const call = async (method, path, body, headers = {}) => {
   const res = await fetch(base + path, {
     method,
@@ -245,6 +331,19 @@ const call = async (method, path, body, headers = {}) => {
   return { status: res.status, json: text ? JSON.parse(text) : null };
 };
 
+{
+  // Açar təsadüfən quruludursa intent testi AI-yə getməsin — qaydalar yoxlanılır.
+  const hadKey = process.env.OPENROUTER_API_KEY;
+  delete process.env.OPENROUTER_API_KEY;
+  try {
+    const r = await call("POST", "/api/meetings/intent", { text: "sabahki goruslerim" });
+    check("http.intent-status", r.status, 200);
+    check("http.intent-body", [r.json.intent, r.json.source], ["list", "rules"]);
+    check("http.intent-empty", (await call("POST", "/api/meetings/intent", { text: "  " })).status, 400);
+  } finally {
+    if (hadKey !== undefined) process.env.OPENROUTER_API_KEY = hadKey;
+  }
+}
 check("http.create-past", (await call("POST", "/api/meetings", { details: { ...good, date: "2020-01-01" }, demo: true })).status, 400);
 check("http.create-bad-email", (await call("POST", "/api/meetings", { details: { ...good, date: "2099-01-01", email: "x" }, demo: true })).json.errors, ["E-poçt ünvanı yanlışdır."]);
 check("http.create-demo-ok", (await call("POST", "/api/meetings", { details: { ...good, date: "2099-01-01" }, demo: true })).status, 201);
@@ -266,6 +365,7 @@ check("http.delete-noauth", (await call("DELETE", "/api/meetings/abc")).status, 
     ["/health", ["get"]],
     ["/api/meetings/parse", ["post"]],
     ["/api/meetings/parse/update", ["post"]],
+    ["/api/meetings/intent", ["post"]],
     ["/api/meetings", ["get", "post"]],
     ["/api/meetings/{id}", ["get", "put", "delete"]],
   ];
@@ -288,6 +388,7 @@ const noAdmin = await call("GET", "/api/meetings", undefined, { Authorization: "
 check("http.list-no-firestore-503", [noAdmin.status, Boolean(noAdmin.json.error)], [503, true]);
 
 server.close();
+}
 
 if (failures > 0) {
   console.log(`${failures} test FAILED`);

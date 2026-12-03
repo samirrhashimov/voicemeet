@@ -49,6 +49,7 @@ export function createApp() {
   });
   app.use("/api", apiLimiter);
   app.use("/api/meetings/parse", parseLimiter);
+  app.use("/api/meetings/intent", parseLimiter);
 
   app.get("/health", (_req, res) => {
     res.json({ status: "ok", firestore: firestoreStatus() });

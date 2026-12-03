@@ -9,8 +9,9 @@ info:
     **Test üçün:** `POST /api/meetings` sorğusunda `"demo": true` göndərin,
     Google tokeni tələb olunmur.
 
-    **Sorğu limiti:** `/api` üçün dəqiqədə 120, `/api/meetings/parse` və
-    `/api/meetings/parse/update` üçün dəqiqədə 20 sorğu (IP üzrə). Limit
+    **Sorğu limiti:** `/api` üçün dəqiqədə 120, `/api/meetings/parse`,
+    `/api/meetings/parse/update` və `/api/meetings/intent` üçün dəqiqədə
+    20 sorğu (IP üzrə). Limit
     aşılarsa `429` qaytarılır. Cavabda `RateLimit` və `RateLimit-Policy`
     başlıqları limiti göstərir.
 servers:
@@ -114,6 +115,31 @@ components:
           type: string
           enum: [ai, rules]
           description: Məlumatı AI (OpenRouter) yoxsa qayda əsaslı parser çıxarıb
+    IntentResult:
+      type: object
+      properties:
+        intent:
+          type: string
+          enum: [list, create, edit, delete, confirm, cancel, other]
+          example: list
+        dateFilter:
+          type: string
+          nullable: true
+          example: "2026-12-04"
+          description: Siyahı sorğusunda deyilən gün (YYYY-MM-DD), yoxdursa null
+        targetIndex:
+          type: integer
+          nullable: true
+          example: 2
+          description: Dəyiş/sil hədəfinin siyahıdakı nömrəsi (1-dən), yoxdursa null
+        targetLast:
+          type: boolean
+          example: false
+          description: Hədəf "sonuncu" görüşdürsə true
+        source:
+          type: string
+          enum: [ai, rules]
+          description: Niyyəti AI (OpenRouter) yoxsa qayda əsaslı təsnifat təyin edib
     CalendarEvent:
       type: object
       properties:
@@ -196,6 +222,49 @@ paths:
               schema: { $ref: "#/components/schemas/ParseResult" }
         "400":
           description: Cavab emal oluna bilmədi
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/meetings/intent:
+    post:
+      tags: [Parser]
+      summary: Mesajın niyyətini kontekstlə təyin et
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string }
+                context:
+                  type: object
+                  properties:
+                    lastAssistant:
+                      type: string
+                      description: Assistansın son mesajı (qısa cavabların yozumu üçün)
+                    awaitingTarget:
+                      type: string
+                      nullable: true
+                      enum: [edit, delete]
+                      description: Hansı görüş olduğu soruşulubsa onun növü
+                    pendingAction:
+                      type: boolean
+                      description: Təsdiq gözləyən kart varsa true
+            example:
+              text: sabahki goruslerim
+              context: { lastAssistant: null, awaitingTarget: null }
+      responses:
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "200":
+          description: Təyin olunan niyyət
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IntentResult" }
+        "400":
+          description: Boş mətn
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
