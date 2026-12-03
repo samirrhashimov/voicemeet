@@ -21,6 +21,7 @@ import {
   isBareSkip,
   isCancelIntent,
   isConfirmIntent,
+  parseDurationAnswer,
   parseMeetingRequest,
   REQUIRED_FIELDS,
   updateMeetingDetails,
@@ -463,7 +464,15 @@ function Chat({
       let updated = cleared;
       const bare = isBareSkip(text);
 
-      if (!bare) {
+      // "Neçə dəqiqə?" sualına "45" / "1 saat" kimi qısa cavab.
+      const durationAnswer =
+        !bare && pendingField === "duration" && !cleared.duration
+          ? parseDurationAnswer(text)
+          : null;
+
+      if (durationAnswer) {
+        updated = { ...cleared, duration: durationAnswer };
+      } else if (!bare) {
         try {
           ({ details: updated } = await updateMeetingRemote(cleared, text));
         } catch (err) {

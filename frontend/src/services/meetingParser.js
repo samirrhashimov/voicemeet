@@ -183,6 +183,36 @@ function parseDuration(text) {
   return null;
 }
 
+// "Görüş neçə dəqiqə davam edəcək?" sualına qısa cavab: "45", "1 saat",
+// "45 dəq". Yalnız bu sual verilərkən çağırılır (adi mətndə "10" kimi rəqəm
+// saat və ya tarix ola bilər). 5-480 dəqiqə arası qəbul edilir.
+export function parseDurationAnswer(answer) {
+  const text = String(answer || "")
+    .toLowerCase()
+    .trim()
+    .replace(/[.!?…]+$/g, "")
+    .replace(/,/g, ".");
+
+  const inRange = (minutes) =>
+    Number.isFinite(minutes) && minutes >= 5 && minutes <= 480
+      ? Math.round(minutes)
+      : null;
+
+  const bare = text.match(/^(\d{1,3})$/);
+  if (bare) return inRange(Number(bare[1]));
+
+  const minutes = text.match(/^(\d{1,3})\s*(?:dəqiqə|deqiqe|dəq|deq|dq|minut|min)$/);
+  if (minutes) return inRange(Number(minutes[1]));
+
+  const hours = text.match(/^(\d{1,2}(?:\.\d)?)\s*(?:saat|saatlıq)$/);
+  if (hours) return inRange(Number(hours[1]) * 60);
+
+  if (/^(?:bir|1)\s*saat(?:lıq)?$/.test(text)) return 60;
+  if (/^(?:yarım\s*saat|yarim\s*saat)$/.test(text)) return 30;
+
+  return null;
+}
+
 function parseParticipant(text) {
   // Müraciət: "Qafar bəylə", "Aysel xanım ilə" → ad müraciətlə birlikdə.
   const honorific = text.match(
