@@ -204,6 +204,9 @@ check("name.leyla-participant", leyla.participant, "Leyla");
 check("name.leyla-title", leyla.title, "Leyla ilə görüş");
 check("name.ayla", parseMeetingRequest("Ayla ilə sabah saat 10-da görüş").participant, "Ayla");
 check("name.suffix-still-works", parseMeetingRequest("3 dekabr saat 10:30-da Aysellə 45 dəqiqəlik görüş yarat").participant, "Aysel");
+check("name.email-not-a-name", parseMeetingRequest("leyla@example.com").participant, null);
+const afterEmail = updateMeetingDetails({ participant: "Leyla", email: null }, "leyla@example.com");
+check("update.email-keeps-participant", [afterEmail.participant, afterEmail.email], ["Leyla", "leyla@example.com"]);
 
 // AI ad verib başlıq verməyəndə başlıq AI-nin adından qurulur (fetch və açar müvəqqəti saxtalaşdırılır)
 {

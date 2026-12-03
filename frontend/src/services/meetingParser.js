@@ -213,7 +213,10 @@ export function parseDurationAnswer(answer) {
   return null;
 }
 
-function parseParticipant(text) {
+function parseParticipant(rawText) {
+  // E-poçt ünvanı ad sayılmasın: "leyla@example.com" → "Ley" olmasın.
+  const text = rawText.replace(/\S+@\S+/g, " ");
+
   // Müraciət: "Qafar bəylə", "Aysel xanım ilə" → ad müraciətlə birlikdə.
   const honorific = text.match(
     /(?:^|\s)([a-zəğıöüşç]{2,})\s+(bəy|bey|xanım|xanim)(?:\s*(?:lə|la|le|ilə|ile))?(?![a-zəğıöüşç])/
@@ -229,6 +232,14 @@ function parseParticipant(text) {
     text.match(/(?:^|\s)([a-zəğıöüşç]+?)(?:lə|la|le)\s+(?:görüş|gorus)/);
 
   if (explicit) return capitalize(explicit[1]);
+
+  // "Leyla ilə ... görüş": ad ilə arasında başqa söz olanda da şəkilçi kəsilməsin
+  // (yoxsa aşağıdakı -la/-lə qaydası "Leyla"nı "Ley" edir).
+  const withIle = text.match(/(?:^|\s)([a-zəğıöüşç]{2,})\s+(?:ilə|ile)(?![a-zəğıöüşç])/);
+
+  if (withIle && !["saat", "gün", "gun"].includes(withIle[1])) {
+    return capitalize(withIle[1]);
+  }
 
   const withoutPlatforms = text
     .replace(/google meet/g, " ")

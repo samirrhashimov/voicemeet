@@ -129,9 +129,35 @@ const ORDINAL_WORDS = {
 // "2-ci", "3 nömrəli" → sıra (1-dən). Tək rəqəm istinad sayılmır.
 export function parseOrdinal(text) {
   const norm = normalizeAz(text);
-  const digit = norm.match(/(\d+)\s*(?:-?(?:ci|cu|nji|nci|ncu)|nomreli)/);
+  let index = 0;
+  while (index < norm.length) {
+    const code = norm.charCodeAt(index);
+    if (code < 48 || code > 57) {
+      index++;
+      continue;
+    }
 
-  if (digit) return Number(digit[1]);
+    const start = index;
+    while (index < norm.length) {
+      const digit = norm.charCodeAt(index);
+      if (digit < 48 || digit > 57) break;
+      index++;
+    }
+
+    const digitEnd = index;
+    while (/\s/.test(norm[index] || "")) index++;
+    const suffixStart = norm[index] === "-" ? index + 1 : index;
+    if (
+      ["ci", "cu", "nji", "nci", "ncu"].some((suffix) =>
+        norm.startsWith(suffix, suffixStart)
+      )
+    ) {
+      return Number(norm.slice(start, digitEnd));
+    }
+    if (suffixStart === index && norm.startsWith("nomreli", index)) {
+      return Number(norm.slice(start, digitEnd));
+    }
+  }
 
   for (const [word, index] of Object.entries(ORDINAL_WORDS)) {
     if (hasWord(norm, word)) return index;
@@ -164,14 +190,20 @@ export function isDeleteRules(text) {
   );
 }
 
+function stripTrailingPunctuation(text) {
+  let end = text.length;
+  while (end > 0 && ".?!…".includes(text[end - 1])) end--;
+  return text.slice(0, end);
+}
+
 export function isConfirmRules(text) {
-  const norm = normalizeAz(text).trim().replace(/[.?!…\s]+$/g, "");
+  const norm = stripTrailingPunctuation(normalizeAz(text).trim());
   if (CONFIRM_WORDS.includes(norm)) return true;
   return norm.includes("tesdiq et");
 }
 
 export function isCancelRules(text) {
-  const norm = normalizeAz(text).trim().replace(/[.?!…\s]+$/g, "");
+  const norm = stripTrailingPunctuation(normalizeAz(text).trim());
   if (CANCEL_WORDS.includes(norm)) return true;
   return norm.includes("legv et") || norm.includes("vaz kec");
 }

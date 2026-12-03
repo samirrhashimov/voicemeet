@@ -186,6 +186,7 @@ function parseDuration(text) {
 function parseParticipant(rawText) {
   // Platform adları ("google" -> "goog"+"le") ad kimi tutulmasın.
   const text = rawText
+    .replace(/\S+@\S+/g, " ") // e-poçt ünvanı ad sayılmasın ("leyla@example.com" → "Ley")
     .replace(/google\s*meet/g, " ")
     .replace(/google/g, " ")
     .replace(/microsoft teams/g, " ")
