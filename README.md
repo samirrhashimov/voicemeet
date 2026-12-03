@@ -1,12 +1,22 @@
-# VoiceMeet AI
+<h1 align="center">VoiceMeet</h1>
+
+
+<p align="center">
+<img src="https://skillicons.dev/icons?i=html,css,js,react,vite,nodejs,express,firebase,gcp,vercel,git" />
+</p>
+
+> Holberton Azerbaijan / AI for Engineers kursu üçün komanda layihəsi.
+
 
 Səsli idarə olunan görüş köməkçisi. İstifadəçi Azərbaycan dilində danışır (və ya yazır), tətbiq görüşün təfərrüatlarını başa düşür, çatışmayanı soruşur, Google Calendar-da görüş yaradır və Firestore-da saxlayır.
+
+
 
 **Canlı demo:** https://voicemeetai.vercel.app
 
 **API və Swagger sənədi:** https://api-voicemeet.samirrhashimov.duckdns.org/api-docs
 
-> Holberton Azerbaijan / AI for Engineers kursu üçün komanda layihəsi.
+
 
 ## Nə edir?
 
@@ -95,9 +105,9 @@ Limitlər: `/api` üçün dəqiqədə 120, `parse` və `intent` endpoint-ləri �
 
 ## Komanda
 
-- **Samir Hashimov** — repo sahibi, yerləşdirmə (deploy)
+- **Samir Hashimov** — repo maintainer, frontend, deploy
 - **Xalid Ahmadov** — backend
-- **Afət Hüseynzadə** — performans (lazy loading), təhlükəsizlik (helmet, rate limit), Calendar sinxronu, Swagger sənədi, test və canlı yoxlama
+- **Afət Hüseynzadə** — performans, təhlükəsizlik, test və canlı yoxlama
 - **İsa İbadov**, **Ravan** — komanda üzvləri
 
 ## Struktur
