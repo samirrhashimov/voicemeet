@@ -24,6 +24,9 @@ Interaktiv Swagger sənədi: `http://localhost:3001/api-docs`
 | POST  | `/api/meetings/intent`     | —                 | `{text, context}` → `{intent, dateFilter, targetIndex}` (AI aktivdirsə kontekstlə, yoxsa qaydalarla) |
 | POST  | `/api/meetings`            | Calendar token (body) + Firebase ID token (opsional, header) | Calendar-da yarat, Firestore-da saxla |
 | GET   | `/api/meetings`            | `Authorization: Bearer <Firebase ID token>` | İstifadəçinin görüşləri |
+| GET   | `/api/meetings/:id`        | `Authorization: Bearer <Firebase ID token>` | Bir görüş |
+| PUT   | `/api/meetings/:id`        | `Authorization: Bearer <Firebase ID token>` | Görüşü yeniləyir (yalnız Firestore; Calendar sinxronunu frontend edir) |
+| DELETE | `/api/meetings/:id`       | `Authorization: Bearer <Firebase ID token>` | Görüşü silir (yalnız Firestore; Calendar sinxronunu frontend edir) |
 
 `details` sahələri: `title`, `date`, `time`, `duration`, `participant`,
 `email`, `platform` (Google Meet / Zoom / Microsoft Teams), `location`
