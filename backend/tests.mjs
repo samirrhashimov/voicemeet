@@ -121,9 +121,10 @@ const d4c = parseMeetingRequest("sabah saat 10:00-da Şahinlə 30 dəqiqəlik zo
 check("az-letter.name", d4c.participant, "Şahin");
 
 // 5. Event gövdəsi: attendees + Meet
+// Real saata baxan kod (buildCalendarEventBody) üçün tarix uzaq gələcəkdə olmalıdır, yoxsa test vaxt keçdikcə sınır.
 const body = buildCalendarEventBody({
   title: "Aysel ilə görüş",
-  date: "2026-12-03",
+  date: "2030-12-03",
   time: "10:30",
   duration: 45,
   participant: "Aysel",
@@ -138,7 +139,7 @@ check("event.timezone", body.start.timeZone, "Asia/Baku");
 // 6. Fiziki görüşdə Meet linki yoxdur, location var
 const bodyPhysical = buildCalendarEventBody({
   title: "Görüş",
-  date: "2026-12-03",
+  date: "2030-12-03",
   time: "10:30",
   duration: 30,
   participant: "Tural",
@@ -152,7 +153,7 @@ check("physical.no-conference", bodyPhysical.conferenceData, undefined);
 // 7. Demo event
 const demo = buildDemoEvent({
   title: "Aysel ilə görüş",
-  date: "2026-12-03",
+  date: "2030-12-03",
   time: "10:30",
   duration: 45,
   participant: "Aysel",
@@ -194,6 +195,9 @@ check("name.leyla-participant", leyla.participant, "Leyla");
 check("name.leyla-title", leyla.title, "Leyla ilə görüş");
 check("name.ayla", parseMeetingRequest("Ayla ilə sabah saat 10-da görüş").participant, "Ayla");
 check("name.suffix-still-works", parseMeetingRequest("3 dekabr saat 10:30-da Aysellə 45 dəqiqəlik görüş yarat").participant, "Aysel");
+check("name.email-not-a-name", parseMeetingRequest("leyla@example.com").participant, null);
+const afterEmail = updateMeetingDetails({ participant: "Leyla", email: null }, "leyla@example.com");
+check("update.email-keeps-participant", [afterEmail.participant, afterEmail.email], ["Leyla", "leyla@example.com"]);
 
 // AI ad verib başlıq verməyəndə başlıq AI-nin adından qurulur (fetch və açar müvəqqəti saxtalaşdırılır)
 {

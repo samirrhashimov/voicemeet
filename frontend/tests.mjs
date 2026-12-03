@@ -82,6 +82,27 @@ check(
   parseMeetingRequest("sabah saat 10-da Aysel xanımla zoom görüş").participant,
   "Aysel xanım"
 );
+// Adın sonu -la/-lə olanda ("Leyla") şəkilçi kimi kəsilməməlidir
+check(
+  "name.leyla-participant",
+  parseMeetingRequest("sabah saat 11:00-da Leyla ilə 30 dəqiqəlik Google Meet görüşü yarat").participant,
+  "Leyla"
+);
+check(
+  "name.leyla-title",
+  parseMeetingRequest("sabah saat 11:00-da Leyla ilə 30 dəqiqəlik Google Meet görüşü yarat").title,
+  "Leyla ilə görüş"
+);
+check(
+  "name.ayla",
+  parseMeetingRequest("Ayla ilə sabah saat 10-da görüş").participant,
+  "Ayla"
+);
+check(
+  "name.suffix-still-works",
+  parseMeetingRequest("3 dekabr saat 10:30-da Aysellə 45 dəqiqəlik görüş yarat").participant,
+  "Aysel"
+);
 check(
   "honorific.title",
   parseMeetingRequest("sabah saat 10-da Qafar bəylə zoom görüş").title,
@@ -174,6 +195,12 @@ check(
   ["time"]
 );
 check("fix.unfilled", detectCorrections("sabah", { date: null }), []);
+// E-poçt cavabı ("leyla@example.com") iştirakçını düzəliş kimi silməməlidir
+check(
+  "fix.email-answer-keeps-participant",
+  detectCorrections("leyla@example.com", { participant: "Leyla", email: null }),
+  []
+);
 check("fix.beli", detectCorrections("bəli", { participant: "Aysel" }), []);
 check(
   "fix.participant",
