@@ -190,14 +190,20 @@ export function isDeleteRules(text) {
   );
 }
 
+function stripTrailingPunctuation(text) {
+  let end = text.length;
+  while (end > 0 && ".?!…".includes(text[end - 1])) end--;
+  return text.slice(0, end);
+}
+
 export function isConfirmRules(text) {
-  const norm = normalizeAz(text).trim().replace(/[.?!…]+$/, "");
+  const norm = stripTrailingPunctuation(normalizeAz(text).trim());
   if (CONFIRM_WORDS.includes(norm)) return true;
   return norm.includes("tesdiq et");
 }
 
 export function isCancelRules(text) {
-  const norm = normalizeAz(text).trim().replace(/[.?!…]+$/, "");
+  const norm = stripTrailingPunctuation(normalizeAz(text).trim());
   if (CANCEL_WORDS.includes(norm)) return true;
   return norm.includes("legv et") || norm.includes("vaz kec");
 }
