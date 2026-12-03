@@ -1,4 +1,5 @@
 import { createApp } from "./src/app.js";
+import { parseMeetingSmart } from "./src/services/aiParser.js";
 import { validateMeetingDetails } from "./src/services/meetingValidator.js";
 import {
   buildCalendarEventBody,
@@ -186,6 +187,35 @@ check("val.require-all", validateMeetingDetails({}, { requireAll: true }).length
 // 9b. Müraciət: ad müraciətlə birlikdə tanınır
 check("honorific.bey", parseMeetingRequest("sabah saat 10-da Qafar bəylə zoom görüş").participant, "Qafar bəy");
 check("honorific.xanim", parseMeetingRequest("sabah saat 10-da Aysel xanımla zoom görüş").participant, "Aysel xanım");
+
+// Adın sonu -la/-lə olanda ("Leyla") şəkilçi kimi kəsilməməlidir
+const leyla = parseMeetingRequest("sabah saat 11:00-da Leyla ilə 30 dəqiqəlik Google Meet görüşü yarat");
+check("name.leyla-participant", leyla.participant, "Leyla");
+check("name.leyla-title", leyla.title, "Leyla ilə görüş");
+check("name.ayla", parseMeetingRequest("Ayla ilə sabah saat 10-da görüş").participant, "Ayla");
+check("name.suffix-still-works", parseMeetingRequest("3 dekabr saat 10:30-da Aysellə 45 dəqiqəlik görüş yarat").participant, "Aysel");
+
+// AI ad verib başlıq verməyəndə başlıq AI-nin adından qurulur (fetch və açar müvəqqəti saxtalaşdırılır)
+{
+  const realFetch = globalThis.fetch;
+  const hadKey = process.env.OPENROUTER_API_KEY;
+  process.env.OPENROUTER_API_KEY = "test-key";
+  globalThis.fetch = async () => ({
+    ok: true,
+    json: async () => ({
+      choices: [{ message: { content: '{"title":null,"date":"2026-12-03","time":"11:00","duration":30,"participant":"Leyla","email":null,"platform":"Google Meet","location":null}' } }],
+    }),
+  });
+  try {
+    const smart = await parseMeetingSmart("sabah saat 11:00-da Leyla ilə 30 dəqiqəlik Google Meet görüşü yarat");
+    check("ai.source", smart.source, "ai");
+    check("ai.title-from-ai-participant", smart.details.title, "Leyla ilə görüş");
+  } finally {
+    globalThis.fetch = realFetch;
+    if (hadKey === undefined) delete process.env.OPENROUTER_API_KEY;
+    else process.env.OPENROUTER_API_KEY = hadKey;
+  }
+}
 check("honorific.title", parseMeetingRequest("sabah saat 10-da Qafar bəylə zoom görüş").title, "Qafar bəy ilə görüş");
 check("honorific.spaced", parseMeetingRequest("sabah saat 10-da Qafar bəy ilə görüş").participant, "Qafar bəy");
 check("honorific.ascii", parseMeetingRequest("sabah saat 10-da Qafar beyle zoom gorus").participant, "Qafar bəy");
